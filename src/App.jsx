@@ -36,6 +36,7 @@ import Permisos from "./pages/Permisos";
 import ReservasLaptop from "./pages/ReservasLaptop";
 import { loginRequest } from "./Config/authConfig";
 import { configurarProveedorTokenMicrosoft } from "./lib/supabase";
+import ESET from "./pages/ESET";
 
 export default function App() {
 
@@ -167,6 +168,9 @@ export default function App() {
       case "inventario":
 
         return <Inventario />;
+
+      case "eset":
+        return <ESET />;
 
       // NUEVO: Equipos celulares
       case "equipos-celulares":

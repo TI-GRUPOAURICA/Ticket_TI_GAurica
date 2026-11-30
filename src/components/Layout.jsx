@@ -14,6 +14,7 @@ import {
   Cloud,
   Printer,
   Bell,
+  ShieldCheck,
   X,
 } from "lucide-react";
 
@@ -210,6 +211,11 @@ export default function Layout({
           id: "inventario",
           label: "Inventario",
           icon: Laptop
+        },
+        {
+          id: "eset",
+          label: "Protección ESET",
+          icon: ShieldCheck
         },
         {
           id: "equipos-celulares",

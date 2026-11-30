@@ -55,3 +55,7 @@ verify_jwt = false
 [functions.asistente-ti]
 enabled = true
 verify_jwt = false
+
+[functions.eset-inventory]
+enabled = true
+verify_jwt = false
