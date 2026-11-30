@@ -11,9 +11,9 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
-        name: 'Soporte TI - Grupo Aurica',
-        short_name: 'Soporte TI',
-        description: 'Sistema de tickets de soporte tecnológico',
+        name: 'CRM TI - Grupo Aurica',
+        short_name: 'CRM TI',
+        description: 'Gestión de tickets, activos y servicios de tecnología para Grupo Aurica',
         theme_color: '#345D9D',
         background_color: '#345D9D',
         display: 'standalone',

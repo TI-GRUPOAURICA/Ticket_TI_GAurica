@@ -110,17 +110,17 @@ export default function Login() {
               className="w-56 mx-auto mb-4 object-contain"
             />
             <p className="text-sm" style={{ color: "#f0f3f8" }}>
-              Soporte TI — Sistema de tickets
+              CRM TI — Grupo Aurica
             </p>
           </div>
 
           {/* Título y subtítulo del formulario */}
           <h2 className="text-6xl font-bold mb-1 text-center" style={{ color: "#345D9D" }}>
-            Portal de Soporte TI
+            CRM TI
           </h2>
            <br />
           <p className="text-xl mb-8 text-center" style={{ color: "#345D9D" }}>
-            Sistema de tickets
+            Gestión de servicios y activos de TI
           </p>
 
           {/* -------------------------------------------------------

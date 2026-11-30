@@ -425,11 +425,11 @@ export default function Layout({
           <h1
             className="text-2xl font-bold text-white"
           >
-            Portal de soporte TI
+            CRM TI
           </h1>
 
           <p className="text-white">
-            Sistema de tickets
+            Gestión de servicios y activos de TI
           </p>
         </div>
         {children}
