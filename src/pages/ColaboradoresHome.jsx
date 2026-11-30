@@ -87,6 +87,7 @@ export default function ColaboradorHome({
       fecha: diasAgenda[diaSeleccionado].clave,
       bloque_horario: bloqueSeleccionado,
       motivo: motivoReserva.trim(),
+      empresa: user?.company || "AURICA",
     });
     if (error) setMensajeReserva(error.code === "23505" ? "Ese horario acaba de ser reservado. Elige otro." : (error.message || "No se pudo enviar la solicitud."));
     else {

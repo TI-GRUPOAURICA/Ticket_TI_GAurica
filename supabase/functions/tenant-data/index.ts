@@ -63,7 +63,7 @@ async function obtenerIdentidad(req: Request): Promise<Acceso | null> {
     .in("correo", correos)
     .maybeSingle();
   if (errorPermiso) throw errorPermiso;
-  if (permiso?.activo) return permiso;
+  if (permiso?.activo) return { ...permiso, nombre };
 
   const dominiosUsuario = correos.map((c) => c.split("@")[1]);
   const empresaPorCorreo = Object.entries(DOMINIOS_EMPRESA)
@@ -130,7 +130,30 @@ async function autorizarSolicitud(
   url: URL,
   bodyText: string,
 ) {
-  if (identidad.rol === "admin_global") return { permitido: true, bodyText };
+  if (identidad.rol === "admin_global") {
+    if (tabla === "reservas_laptop" && method === "POST") {
+      try {
+        const solicitud = JSON.parse(bodyText || "{}");
+        const empresa = String(solicitud.empresa || "AURICA").trim().toUpperCase();
+        if (!Object.prototype.hasOwnProperty.call(DOMINIOS_EMPRESA, empresa)) {
+          return { permitido: false, status: 400 };
+        }
+        return {
+          permitido: true,
+          bodyText: JSON.stringify({
+            ...solicitud,
+            empresa,
+            solicitante_email: identidad.correo,
+            nombre_colaborador: identidad.nombre || identidad.correo,
+            estado: "pendiente",
+          }),
+        };
+      } catch {
+        return { permitido: false, status: 400 };
+      }
+    }
+    return { permitido: true, bodyText };
+  }
   if (!identidad.empresa) return { permitido: false, status: 403 };
   if (TABLAS_SOLO_ADMIN.has(tabla)) return { permitido: false, status: 403 };
 
