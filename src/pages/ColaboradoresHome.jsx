@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { supabase } from "../lib/supabase";
 import { Ticket, ClipboardList, FileSignature, CalendarDays, X, Laptop, Clock, ChevronLeft, ChevronRight } from "lucide-react";
 
 const EMPRESA_LOGOS = {
@@ -34,6 +35,11 @@ export default function ColaboradorHome({
   const [diaSeleccionado, setDiaSeleccionado] = useState(0);
   const [laptopSeleccionada, setLaptopSeleccionada] = useState("LAP-01");
   const [bloqueSeleccionado, setBloqueSeleccionado] = useState("");
+  const [reservas, setReservas] = useState([]);
+  const [misReservas, setMisReservas] = useState([]);
+  const [motivoReserva, setMotivoReserva] = useState("");
+  const [mensajeReserva, setMensajeReserva] = useState("");
+  const [cargandoReserva, setCargandoReserva] = useState(false);
 
   const inicioSemana = new Date();
   inicioSemana.setHours(0, 0, 0, 0);
@@ -45,12 +51,60 @@ export default function ColaboradorHome({
       fecha,
       dia: fecha.toLocaleDateString("es-PE", { weekday: "short" }).replace(".", ""),
       numero: fecha.getDate(),
+      clave: [fecha.getFullYear(), String(fecha.getMonth() + 1).padStart(2, "0"), String(fecha.getDate()).padStart(2, "0")].join("-"),
     };
   });
-  const bloquesHorario = ["09:00 - 11:00", "11:00 - 13:00", "14:00 - 16:00"];
-  const ocupacionesDemo = {
-    "LAP-01": { 1: "09:00 - 11:00", 3: "14:00 - 16:00" },
-    "LAP-02": { 0: "11:00 - 13:00", 2: "09:00 - 11:00" },
+  const hoyAgenda = new Date();
+  hoyAgenda.setHours(0, 0, 0, 0);
+  const bloquesHorario = ["09:00-11:00", "11:00-13:00", "14:00-16:00"];
+  useEffect(() => {
+    if (!mostrarAgendaLaptop) return undefined;
+    let cancelado = false;
+    (async () => {
+      const { data, error } = await supabase.from("reservas_laptop")
+        .select("laptop_id,fecha,bloque_horario,estado")
+        .gte("fecha", diasAgenda[0].clave)
+        .lte("fecha", diasAgenda[4].clave);
+      if (cancelado) return;
+      if (error) setMensajeReserva(error.message || "No se pudo cargar la agenda.");
+      else setReservas((data || []).filter((r) => ["pendiente", "aprobada", "entregada"].includes(r.estado)));
+      const { data: propias, error: errorPropias } = await supabase.from("reservas_laptop")
+        .select("id,laptop_id,fecha,bloque_horario,motivo,estado,created_at")
+        .eq("solicitante_email", user?.email || "")
+        .order("created_at", { ascending: false }).limit(8);
+      if (!cancelado && errorPropias) setMensajeReserva(errorPropias.message || "No se pudieron cargar tus solicitudes.");
+      else if (!cancelado) setMisReservas(propias || []);
+    })();
+    return () => { cancelado = true; };
+  }, [mostrarAgendaLaptop, semanaOffset, user?.email]);
+
+  const enviarReserva = async () => {
+    if (!bloqueSeleccionado || !motivoReserva.trim()) return;
+    setCargandoReserva(true);
+    setMensajeReserva("");
+    const { error } = await supabase.from("reservas_laptop").insert({
+      laptop_id: laptopSeleccionada,
+      fecha: diasAgenda[diaSeleccionado].clave,
+      bloque_horario: bloqueSeleccionado,
+      motivo: motivoReserva.trim(),
+    });
+    if (error) setMensajeReserva(error.code === "23505" ? "Ese horario acaba de ser reservado. Elige otro." : (error.message || "No se pudo enviar la solicitud."));
+    else {
+      setMensajeReserva("Solicitud enviada y pendiente de aprobación de TI.");
+      setMotivoReserva("");
+      setBloqueSeleccionado("");
+      const { data } = await supabase.from("reservas_laptop")
+        .select("laptop_id,fecha,bloque_horario,estado")
+        .gte("fecha", diasAgenda[0].clave)
+        .lte("fecha", diasAgenda[4].clave);
+      setReservas((data || []).filter((r) => ["pendiente", "aprobada", "entregada"].includes(r.estado)));
+      const { data: propias } = await supabase.from("reservas_laptop")
+        .select("id,laptop_id,fecha,bloque_horario,motivo,estado,created_at")
+        .eq("solicitante_email", user?.email || "")
+        .order("created_at", { ascending: false }).limit(8);
+      setMisReservas(propias || []);
+    }
+    setCargandoReserva(false);
   };
 
   return (
@@ -109,7 +163,7 @@ export default function ColaboradorHome({
                     <p className="text-sm font-semibold text-slate-800">Disponibilidad de préstamo</p>
                     <p className="mt-1 text-xs text-slate-500">Selecciona un día, una laptop y un horario libre.</p>
                   </div>
-                  <span className="rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700">Maqueta de vista previa</span>
+                  <span className="rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700">Agenda sincronizada con Supabase</span>
                 </div>
 
                 <div className="mb-5 flex items-center justify-between rounded-2xl border border-slate-200 p-3 sm:px-4">
@@ -132,23 +186,40 @@ export default function ColaboradorHome({
                       <button onClick={() => { setLaptopSeleccionada(laptop.id); setBloqueSeleccionado(""); }} className="mb-4 flex w-full items-center gap-3 text-left">
                         <span className="flex h-11 w-11 items-center justify-center rounded-xl" style={{ background: tema.light, color: tema.primary }}><Laptop size={22} /></span>
                         <span className="flex-1"><span className="block font-bold text-slate-800">{laptop.nombre}</span><span className="text-xs text-slate-500">{laptop.detalle}</span></span>
-                        <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">Disponible</span>
+
                       </button>
                       <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-600"><Clock size={14} /> Horarios</p>
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                         {bloquesHorario.map((bloque) => {
-                          const ocupado = ocupacionesDemo[laptop.id]?.[diaSeleccionado] === bloque;
+                          const ocupado = reservas.some((r) => r.laptop_id === laptop.id && r.fecha === diasAgenda[diaSeleccionado].clave && r.bloque_horario === bloque.replace(" - ", "-") && ["pendiente", "aprobada", "entregada"].includes(r.estado));
                           const seleccionado = laptopSeleccionada === laptop.id && bloqueSeleccionado === bloque;
-                          return <button key={bloque} disabled={ocupado} onClick={() => { setLaptopSeleccionada(laptop.id); setBloqueSeleccionado(bloque); }} className="rounded-xl border px-2 py-2 text-xs font-semibold transition disabled:cursor-not-allowed" style={ocupado ? { background: "#f1f5f9", borderColor: "#e2e8f0", color: "#94a3b8" } : seleccionado ? { background: tema.primary, borderColor: tema.primary, color: "#fff" } : { background: "#f0fdf4", borderColor: "#bbf7d0", color: "#15803d" }}>{bloque}{ocupado ? " · Reservado" : " · Libre"}</button>;
+                          return <button key={bloque} disabled={ocupado || diasAgenda[diaSeleccionado].fecha < hoyAgenda} onClick={() => { setLaptopSeleccionada(laptop.id); setBloqueSeleccionado(bloque); }} className="rounded-xl border px-2 py-2 text-xs font-semibold transition disabled:cursor-not-allowed" style={ocupado ? { background: "#f1f5f9", borderColor: "#e2e8f0", color: "#94a3b8" } : seleccionado ? { background: tema.primary, borderColor: tema.primary, color: "#fff" } : { background: "#f0fdf4", borderColor: "#bbf7d0", color: "#15803d" }}>{bloque.replace("-", " - ")}{ocupado ? " · Reservado" : " · Libre"}</button>;
                         })}
                       </div>
                     </section>
                   ))}
                 </div>
 
+                <section className="mt-5">
+                  <h3 className="mb-3 text-sm font-bold text-slate-800">Mis solicitudes recientes</h3>
+                  {!misReservas.length ? <p className="rounded-xl border border-dashed border-slate-200 px-4 py-4 text-center text-sm text-slate-500">Aún no tienes solicitudes.</p> : (
+                    <div className="space-y-2">
+                      {misReservas.map((reserva) => (
+                        <div key={reserva.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 px-3 py-2.5">
+                          <div><p className="text-sm font-semibold text-slate-800">{reserva.laptop_id} · {new Date(reserva.fecha + "T12:00:00").toLocaleDateString("es-PE")} · {reserva.bloque_horario.replace("-", " - ")}</p><p className="text-xs text-slate-500">{reserva.motivo}</p></div>
+                          <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700">{reserva.estado === "aprobada" ? "Aprobada" : reserva.estado === "rechazada" ? "Rechazada" : "Pendiente"}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
                 <div className="mt-5 flex flex-col gap-3 rounded-2xl bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="text-xs leading-5 text-slate-600">Las reservas requerirán confirmación de TI. Esta maqueta usa horarios de ejemplo y todavía no guarda solicitudes.</p>
-                  <button disabled={!bloqueSeleccionado} className="shrink-0 rounded-xl px-5 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40" style={{ background: tema.primary }}>Solicitar reserva</button>
+                  <p className="text-xs leading-5 text-slate-600">Las solicitudes quedan pendientes hasta que TI las apruebe. Los horarios pendientes y aprobados se bloquean para evitar cruces.</p>
+                  <div className="flex flex-col gap-2 sm:min-w-64">
+                    <input value={motivoReserva} onChange={(e) => setMotivoReserva(e.target.value)} maxLength={300} placeholder="Motivo del préstamo" className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" />
+                    <button onClick={enviarReserva} disabled={!bloqueSeleccionado || !motivoReserva.trim() || cargandoReserva} className="shrink-0 rounded-xl px-5 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40" style={{ background: tema.primary }}>{cargandoReserva ? "Enviando…" : "Solicitar reserva"}</button>
+                    <p role="status" className="text-xs text-slate-600">{mensajeReserva}</p>
+                  </div>
                 </div>
               </div>
             </div>

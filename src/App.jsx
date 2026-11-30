@@ -33,6 +33,7 @@ import Radios from "./pages/radios";
 import Microsoft365 from "./pages/Microsoft365";
 import Impresoras from "./pages/Impresoras";
 import Permisos from "./pages/Permisos";
+import ReservasLaptop from "./pages/ReservasLaptop";
 import { loginRequest } from "./Config/authConfig";
 import { configurarProveedorTokenMicrosoft } from "./lib/supabase";
 
@@ -168,6 +169,9 @@ export default function App() {
 
           case "microsoft-365":
         return <Microsoft365 esAdminGlobal={esAdmin} />;
+      case "reservas-laptops":
+        return <ReservasLaptop adminEmail={userEmail} />;
+
       case "permisos":
         return esAdmin ? <Permisos /> : <Dashboard onNavigate={setCurrentPage} />;
 

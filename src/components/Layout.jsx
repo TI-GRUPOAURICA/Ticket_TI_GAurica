@@ -3,6 +3,7 @@ import { supabase } from "../lib/supabase";
 
 import {
   LayoutDashboard,
+  CalendarDays,
   Ticket,
   FileSignature,
   Laptop,
@@ -189,6 +190,11 @@ export default function Layout({
           id: "dashboard",
           label: "Dashboard",
           icon: LayoutDashboard
+        },
+        {
+          id: "reservas-laptops",
+          label: "Reservas laptop",
+          icon: CalendarDays
         },
         {
           id: "tickets",

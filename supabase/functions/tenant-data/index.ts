@@ -14,7 +14,7 @@ const corsHeaders = {
 };
 
 const TABLAS_EMPRESA = new Set([
-  "tickets", "colaboradores", "impresoras", "radios",
+  "tickets", "colaboradores", "impresoras", "radios", "reservas_laptop",
   "equipos_celulares", "cuentas_correo", "m365_usuarios",
 ]);
 const TABLAS_HOST = new Set([
@@ -36,6 +36,7 @@ type Acceso = {
   rol: "admin_global" | "ti_empresa" | "colaborador" | "solicitante";
   empresa: string | null;
   host?: string | null;
+  nombre?: string;
 };
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
@@ -47,7 +48,7 @@ async function obtenerIdentidad(req: Request): Promise<Acceso | null> {
   const authorization = req.headers.get("Authorization") || "";
   if (!authorization.startsWith("Bearer ")) return null;
   const meResponse = await fetch(
-    "https://graph.microsoft.com/v1.0/me?$select=mail,userPrincipalName",
+    "https://graph.microsoft.com/v1.0/me?$select=mail,userPrincipalName,displayName",
     { headers: { Authorization: authorization } },
   );
   if (!meResponse.ok) return null;
@@ -55,6 +56,7 @@ async function obtenerIdentidad(req: Request): Promise<Acceso | null> {
   const correos = [me.mail, me.userPrincipalName].filter(Boolean).map((c: string) => c.trim().toLowerCase());
   if (!correos.length) return null;
   const correo = correos[0];
+  const nombre = String(me.displayName || correo.split("@")[0]);
   const { data: permiso, error: errorPermiso } = await supabase
     .from("accesos_empresa")
     .select("correo, rol, empresa, activo")
@@ -68,7 +70,7 @@ async function obtenerIdentidad(req: Request): Promise<Acceso | null> {
     .find(([, dominios]) => dominiosUsuario.some((dominio) => dominios.includes(dominio)))?.[0] || null;
   const { data: colaborador, error: errorColaborador } = await supabase
     .from("colaboradores")
-    .select("empresa, host, correo")
+    .select("empresa, host, correo, colaborador")
     .in("correo", correos)
     .maybeSingle();
   if (errorColaborador) throw errorColaborador;
@@ -78,13 +80,14 @@ async function obtenerIdentidad(req: Request): Promise<Acceso | null> {
       rol: "colaborador",
       empresa: colaborador.empresa || empresaPorCorreo,
       host: colaborador.host || null,
+      nombre: colaborador.colaborador || nombre,
     };
   }
 
   const empresa = Object.entries(DOMINIOS_EMPRESA)
     .find(([, dominios]) => dominiosUsuario.some((dominio) => dominios.includes(dominio)))?.[0] || null;
   if (!empresa) return null;
-  return { correo, rol: "solicitante", empresa };
+  return { correo, rol: "solicitante", empresa, nombre };
 }
 
 async function obtenerHosts(empresa: string) {
@@ -132,6 +135,48 @@ async function autorizarSolicitud(
   if (TABLAS_SOLO_ADMIN.has(tabla)) return { permitido: false, status: 403 };
 
   if (identidad.rol === "colaborador") {
+    if (tabla === "reservas_laptop" && method === "GET") {
+      if (url.searchParams.has("solicitante_email")) {
+        url.searchParams.set("solicitante_email", "eq." + identidad.correo);
+        url.searchParams.set("empresa", "eq." + identidad.empresa);
+        url.searchParams.set("select", "id,laptop_id,fecha,bloque_horario,motivo,estado,created_at");
+        return { permitido: true, bodyText };
+      }
+      url.searchParams.set("select", "laptop_id,fecha,bloque_horario,estado");
+      url.searchParams.delete("empresa");
+      url.searchParams.set("estado", "in.(pendiente,aprobada,entregada)");
+      return { permitido: true, bodyText };
+    }
+    if (tabla === "reservas_laptop" && method === "POST") {
+      try {
+        const solicitud = JSON.parse(bodyText || "{}");
+        const { laptop_id, fecha, bloque_horario, motivo } = solicitud;
+        const fechaLima = new Date(String(fecha) + "T12:00:00-05:00");
+        const hoyLima = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(new Date());
+        const diaSemana = new Intl.DateTimeFormat("en-US", { timeZone: "America/Lima", weekday: "short" }).format(fechaLima);
+        if (!["LAP-01", "LAP-02"].includes(laptop_id) ||
+            !["09:00-11:00", "11:00-13:00", "14:00-16:00"].includes(bloque_horario) ||
+            !/^\d{4}-\d{2}-\d{2}$/.test(String(fecha || "")) ||
+            Number.isNaN(fechaLima.getTime()) || fechaLima.toISOString().slice(0, 10) !== fecha ||
+            !["Mon", "Tue", "Wed", "Thu", "Fri"].includes(diaSemana) ||
+            fecha < hoyLima || typeof motivo !== "string" || !motivo.trim() || motivo.trim().length > 300) {
+          return { permitido: false, status: 400 };
+        }
+        return {
+          permitido: true,
+          bodyText: JSON.stringify({
+            laptop_id, fecha, bloque_horario, motivo: motivo.trim(),
+            solicitante_email: identidad.correo,
+            nombre_colaborador: identidad.nombre || identidad.correo,
+            empresa: identidad.empresa,
+            estado: "pendiente",
+          }),
+        };
+      } catch {
+        return { permitido: false, status: 400 };
+      }
+    }
+    if (tabla === "reservas_laptop") return { permitido: false, status: 403 };
     if (tabla === "categorias" && method === "GET") return { permitido: true, bodyText };
     if (tabla === "colaboradores" && method === "GET") {
       url.searchParams.set("correo", `eq.${identidad.correo}`);
@@ -167,6 +212,48 @@ async function autorizarSolicitud(
   }
 
   if (identidad.rol === "solicitante") {
+    if (tabla === "reservas_laptop" && method === "GET") {
+      if (url.searchParams.has("solicitante_email")) {
+        url.searchParams.set("solicitante_email", "eq." + identidad.correo);
+        url.searchParams.set("empresa", "eq." + identidad.empresa);
+        url.searchParams.set("select", "id,laptop_id,fecha,bloque_horario,motivo,estado,created_at");
+        return { permitido: true, bodyText };
+      }
+      url.searchParams.set("select", "laptop_id,fecha,bloque_horario,estado");
+      url.searchParams.delete("empresa");
+      url.searchParams.set("estado", "in.(pendiente,aprobada,entregada)");
+      return { permitido: true, bodyText };
+    }
+    if (tabla === "reservas_laptop" && method === "POST") {
+      try {
+        const solicitud = JSON.parse(bodyText || "{}");
+        const { laptop_id, fecha, bloque_horario, motivo } = solicitud;
+        const fechaLima = new Date(String(fecha) + "T12:00:00-05:00");
+        const hoyLima = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(new Date());
+        const diaSemana = new Intl.DateTimeFormat("en-US", { timeZone: "America/Lima", weekday: "short" }).format(fechaLima);
+        if (!["LAP-01", "LAP-02"].includes(laptop_id) ||
+            !["09:00-11:00", "11:00-13:00", "14:00-16:00"].includes(bloque_horario) ||
+            !/^\d{4}-\d{2}-\d{2}$/.test(String(fecha || "")) ||
+            Number.isNaN(fechaLima.getTime()) || fechaLima.toISOString().slice(0, 10) !== fecha ||
+            !["Mon", "Tue", "Wed", "Thu", "Fri"].includes(diaSemana) ||
+            fecha < hoyLima || typeof motivo !== "string" || !motivo.trim() || motivo.trim().length > 300) {
+          return { permitido: false, status: 400 };
+        }
+        return {
+          permitido: true,
+          bodyText: JSON.stringify({
+            laptop_id, fecha, bloque_horario, motivo: motivo.trim(),
+            solicitante_email: identidad.correo,
+            nombre_colaborador: identidad.nombre || identidad.correo,
+            empresa: identidad.empresa,
+            estado: "pendiente",
+          }),
+        };
+      } catch {
+        return { permitido: false, status: 400 };
+      }
+    }
+    if (tabla === "reservas_laptop") return { permitido: false, status: 403 };
     if (tabla === "categorias" && method === "GET") return { permitido: true, bodyText };
     if (tabla === "colaboradores" && method === "GET") {
       url.searchParams.set("empresa", `eq.${identidad.empresa}`);
@@ -198,6 +285,28 @@ async function autorizarSolicitud(
           fila.empresa = identidad.empresa;
         }
         return { permitido: true, bodyText: JSON.stringify(Array.isArray(original) ? filas : filas[0]) };
+      } catch {
+        return { permitido: false, status: 400 };
+      }
+    }
+    return { permitido: false, status: 403 };
+  }
+  if (tabla === "reservas_laptop") {
+    if (method === "GET") {
+      url.searchParams.set("empresa", "eq." + identidad.empresa);
+      return { permitido: true, bodyText };
+    }
+    if (method === "PATCH" && identidad.rol === "ti_empresa") {
+      try {
+        const cambio = JSON.parse(bodyText || "{}");
+        if (Object.keys(cambio).some((columna) => !["estado", "revisado_por", "updated_at"].includes(columna)) ||
+            !["aprobada", "rechazada"].includes(cambio.estado) ||
+            url.searchParams.get("estado") !== "eq.pendiente") {
+          return { permitido: false, status: 400 };
+        }
+        url.searchParams.set("empresa", "eq." + identidad.empresa);
+        bodyText = JSON.stringify({ ...cambio, revisado_por: identidad.correo });
+        return { permitido: true, bodyText };
       } catch {
         return { permitido: false, status: 400 };
       }
