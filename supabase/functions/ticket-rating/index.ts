@@ -7,7 +7,7 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Método no permitido." }, 405);
   try {
     const { ticketId, valor, comentario } = await req.json();
-    if (typeof ticketId !== "string" || !/^[0-9a-f-]{36}$/i.test(ticketId) || !Number.isInteger(valor) || valor < 1 || valor > 5) return json({ error: "La calificación no es válida." }, 400);
+    if (typeof ticketId !== "string" || !(/^[0-9a-f-]{36}$/i.test(ticketId) || /^[1-9]\d*$/.test(ticketId)) || !Number.isInteger(valor) || valor < 1 || valor > 5) return json({ error: "La calificación no es válida." }, 400);
     const { data, error } = await supabase.from("tickets").update({ valoracion_usuario: valor, comentario_valoracion: String(comentario || "").slice(0, 2000), fecha_valoracion: new Date().toISOString() }).eq("id", ticketId).is("valoracion_usuario", null).select("id").maybeSingle();
     if (error) throw error;
     if (!data) return json({ error: "El ticket no existe o ya fue calificado." }, 409);
