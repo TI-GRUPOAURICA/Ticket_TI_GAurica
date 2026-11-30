@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../lib/supabase";
 import emailjs from "@emailjs/browser";
-import { Clock, User } from "lucide-react";
+import { Clock, User, MessageSquareText, Star } from "lucide-react";
 
 function formatearFechaCreacion(fecha) {
   if (!fecha) return "Fecha no disponible";
@@ -398,6 +398,21 @@ useEffect(() => {
                       <p className="text-xs mt-1" style={{ color: "#64748b" }}>
                         Creado el {formatearFechaCreacion(ticket.created_at)}
                       </p>
+                      {ticket.valoracion_usuario && (
+                        <div className="mt-3 rounded-xl px-3 py-2" style={{ background: "#fffbeb", border: "1px solid #fde68a" }}>
+                          <div className="flex items-center gap-1 text-sm font-semibold" style={{ color: "#b45309" }}>
+                            <Star size={14} fill="currentColor" />
+                            {ticket.valoracion_usuario}/5
+                            <span className="ml-1 text-xs font-normal" style={{ color: "#92400e" }}>Opinión del usuario</span>
+                          </div>
+                          {ticket.comentario_valoracion && (
+                            <p className="mt-1 text-xs text-slate-700 line-clamp-2">
+                              <MessageSquareText size={13} className="mr-1 inline-block align-text-bottom" />
+                              {ticket.comentario_valoracion}
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                   </div>
@@ -451,6 +466,31 @@ useEffect(() => {
               <p className="text-sm whitespace-pre-wrap" style={{ color: "#334155" }}>
                 {ticketSeleccionado.descripcion || "Sin descripción"}
               </p>
+            </div>
+
+            <div className="rounded-2xl p-5" style={{ background: ticketSeleccionado.valoracion_usuario ? "#fffbeb" : "#ffffff", border: ticketSeleccionado.valoracion_usuario ? "1px solid #fde68a" : "1px solid #dbeafe" }}>
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-sm font-semibold text-slate-700">Opinión del usuario</p>
+                {ticketSeleccionado.valoracion_usuario ? (
+                  <span className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-sm font-semibold" style={{ color: "#b45309", background: "#fef3c7" }}>
+                    <Star size={15} fill="currentColor" /> {ticketSeleccionado.valoracion_usuario}/5
+                  </span>
+                ) : (
+                  <span className="text-xs text-slate-500">Aún no recibida</span>
+                )}
+              </div>
+              {ticketSeleccionado.valoracion_usuario ? (
+                <>
+                  <p className="mt-3 text-sm whitespace-pre-wrap text-slate-700">
+                    {ticketSeleccionado.comentario_valoracion?.trim() || "El usuario calificó sin dejar un comentario escrito."}
+                  </p>
+                  {ticketSeleccionado.fecha_valoracion && (
+                    <p className="mt-2 text-xs text-slate-500">Recibida el {formatearFechaCreacion(ticketSeleccionado.fecha_valoracion)}</p>
+                  )}
+                </>
+              ) : (
+                <p className="mt-2 text-sm text-slate-500">Cuando el usuario responda al correo de evaluación, su calificación y comentario aparecerán aquí.</p>
+              )}
             </div>
 
             <div className="rounded-2xl p-5" style={{ background: "#ffffff", border: "1px solid #dbeafe" }}>
