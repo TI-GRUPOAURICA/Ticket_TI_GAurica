@@ -136,6 +136,21 @@ export default function App() {
           />
         );
 
+      case "portal-usuario":
+        return (
+          <ColaboradorHome
+            user={{
+              name: userName,
+              email: userEmail,
+              company: accesoEmpresa?.empresa || colaboradorAutenticado?.empresa || "AURICA"
+            }}
+            onRegistrarTicket={() => setViendoPortal(true)}
+            onSeguimiento={() => setViendoSeguimiento(true)}
+            mostrarActas={userEmail.trim().toLowerCase() === "asistenterrhh@auricasac.com"}
+            onActas={() => setViendoActas(true)}
+            onLogout={handleLogout}
+          />
+        );
       case "tickets":
 
         return (

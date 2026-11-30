@@ -192,6 +192,11 @@ export default function Layout({
           icon: LayoutDashboard
         },
         {
+          id: "portal-usuario",
+          label: "Portal de usuario",
+          icon: Users
+        },
+        {
           id: "reservas-laptops",
           label: "Reservas laptop",
           icon: CalendarDays
