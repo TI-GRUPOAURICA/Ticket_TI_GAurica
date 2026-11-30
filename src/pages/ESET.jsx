@@ -6,6 +6,11 @@ import { supabase } from "../lib/supabase";
 
 const EMPRESA = "METALAB";
 const normalizarHost = (valor) => String(valor || "").trim().toUpperCase();
+const esPcOLaptop = (dispositivo) => {
+  const sistema = normalizarHost(dispositivo?.operating_system);
+  if (!sistema || /ANDROID|IOS|IPADOS|IPHONE|IPAD|MOBILE|TABLET|WATCH|SERVER/.test(sistema)) return false;
+  return /WINDOWS|MACOS|MAC OS|LINUX|UBUNTU|DEBIAN|CHROME ?OS/.test(sistema);
+};
 const formatearFecha = (valor) => {
   if (!valor) return "Sin sincronización";
   const fecha = new Date(valor);
@@ -25,6 +30,7 @@ export default function ESET() {
   const [inventario, setInventario] = useState([]);
   const [ultimaSync, setUltimaSync] = useState(null);
   const [busqueda, setBusqueda] = useState("");
+  const [vista, setVista] = useState("inventario");
   const [cargando, setCargando] = useState(true);
   const [sincronizando, setSincronizando] = useState(false);
   const [error, setError] = useState("");
@@ -105,11 +111,22 @@ export default function ESET() {
 
   const encontrados = filas.filter((e) => e.eset).length;
   const noEncontrados = filas.length - encontrados;
-  const fueraInventario = dispositivos.filter((d) => {
+  const equiposComputadora = useMemo(() => dispositivos.filter(esPcOLaptop), [dispositivos]);
+  const dispositivosFueraInventario = equiposComputadora.filter((d) => {
     const host = normalizarHost(d.hostname);
     const nombre = normalizarHost(d.display_name);
     return !hostsCrm.has(host) && !hostsCrm.has(nombre);
-  }).length;
+  }).map((dispositivo) => ({
+    ...dispositivo,
+    host: dispositivo.hostname || dispositivo.display_name || dispositivo.eset_uuid,
+    colaborador: "No registrado en el CRM",
+    eset: dispositivo,
+  })).filter((equipo) => {
+    const texto = (busqueda + " " + equipo.host + " " + equipo.operating_system).toLowerCase();
+    return !busqueda || texto.includes(busqueda.toLowerCase());
+  }).sort((a, b) => String(a.host).localeCompare(String(b.host), "es"));
+  const fueraInventario = dispositivosFueraInventario.length;
+  const filasTabla = vista === "fuera" ? dispositivosFueraInventario : filas;
 
   return (
     <section className="space-y-5">
@@ -130,7 +147,7 @@ export default function ESET() {
         <div className="rounded-xl border border-slate-200 bg-white p-4"><div className="flex items-center gap-2 text-sm text-slate-500"><Laptop size={17} /> Equipos en inventario</div><p className="mt-2 text-2xl font-bold text-slate-900">{filas.length}</p></div>
         <div className="rounded-xl border border-green-200 bg-white p-4"><div className="flex items-center gap-2 text-sm text-slate-500"><CheckCircle2 size={17} className="text-green-600" /> Encontrados en ESET</div><p className="mt-2 text-2xl font-bold text-green-700">{encontrados}</p></div>
         <div className="rounded-xl border border-amber-200 bg-white p-4"><div className="flex items-center gap-2 text-sm text-slate-500"><CircleAlert size={17} className="text-amber-600" /> Sin coincidencia</div><p className="mt-2 text-2xl font-bold text-amber-700">{noEncontrados}</p></div>
-        <div className="rounded-xl border border-blue-200 bg-white p-4"><div className="flex items-center gap-2 text-sm text-slate-500"><ShieldCheck size={17} className="text-blue-700" /> ESET fuera del inventario CRM</div><p className="mt-2 text-2xl font-bold text-blue-800">{fueraInventario}</p></div>
+        <div className="rounded-xl border border-blue-200 bg-white p-4"><div className="flex items-center gap-2 text-sm text-slate-500"><ShieldCheck size={17} className="text-blue-700" /> PCs y laptops fuera del CRM</div><p className="mt-2 text-2xl font-bold text-blue-800">{fueraInventario}</p></div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
@@ -144,19 +161,31 @@ export default function ESET() {
       {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</div>}
       {aviso && <div role="status" className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">{aviso}</div>}
 
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Vista de equipos ESET">
+        <button type="button" role="tab" aria-selected={vista === "inventario"} onClick={() => setVista("inventario")}
+          className={`rounded-lg border px-4 py-2 text-sm font-semibold ${vista === "inventario" ? "border-blue-700 bg-blue-50 text-blue-800" : "border-slate-200 bg-white text-slate-600"}`}>
+          Inventario del CRM ({filas.length})
+        </button>
+        <button type="button" role="tab" aria-selected={vista === "fuera"} onClick={() => setVista("fuera")}
+          className={`rounded-lg border px-4 py-2 text-sm font-semibold ${vista === "fuera" ? "border-blue-700 bg-blue-50 text-blue-800" : "border-slate-200 bg-white text-slate-600"}`}>
+          Solo en ESET · PC/laptop ({fueraInventario})
+        </button>
+      </div>
+
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[850px] text-left text-sm">
+          <table className="w-full min-w-[950px] text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr>
-              <th className="px-4 py-3">Equipo / hostname</th><th className="px-4 py-3">Colaborador</th><th className="px-4 py-3">Estado ESET</th><th className="px-4 py-3">Producto activo</th><th className="px-4 py-3">Funcionamiento</th><th className="px-4 py-3">Última conexión</th>
+              <th className="px-4 py-3">Equipo / hostname</th><th className="px-4 py-3">Colaborador</th><th className="px-4 py-3">Sistema operativo</th><th className="px-4 py-3">Estado ESET</th><th className="px-4 py-3">Producto activo</th><th className="px-4 py-3">Funcionamiento</th><th className="px-4 py-3">Última conexión</th>
             </tr></thead>
             <tbody className="divide-y divide-slate-100">
-              {cargando ? <tr><td colSpan={6} className="px-4 py-10 text-center text-slate-500">Cargando datos de ESET…</td></tr> :
-                filas.length ? filas.map((fila) => {
+              {cargando ? <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-500">Cargando datos de ESET…</td></tr> :
+                filasTabla.length ? filasTabla.map((fila) => {
                   const productos = productosActivos(fila.eset);
                   return <tr key={fila.empresa + ":" + fila.host} className="text-slate-700">
                     <td className="px-4 py-3 font-semibold text-slate-900">{fila.host}</td>
                     <td className="px-4 py-3">{fila.colaborador || "Sin asignar"}</td>
+                    <td className="px-4 py-3">{fila.eset?.operating_system || "Sin dato"}</td>
                     <td className="px-4 py-3">{fila.eset ?
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-green-50 px-2.5 py-1 text-xs font-semibold text-green-700"><CheckCircle2 size={14} /> Administrado por ESET</span> :
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700"><CircleAlert size={14} /> No encontrado</span>}</td>
@@ -164,12 +193,12 @@ export default function ESET() {
                     <td className="px-4 py-3">{fila.eset ? estadoEset(fila.eset.functionality_status) : "—"}</td>
                     <td className="px-4 py-3">{fila.eset ? formatearFecha(fila.eset.last_sync_time) : "—"}</td>
                   </tr>;
-                }) : <tr><td colSpan={6} className="px-4 py-10 text-center text-slate-500">{busqueda ? "No hay coincidencias con esa búsqueda." : "Aún no hay equipos con hostname en el inventario."}</td></tr>}
+                }) : <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-500">{busqueda ? "No hay coincidencias con esa búsqueda." : (vista === "fuera" ? "No hay PCs o laptops fuera del inventario CRM." : "Aún no hay equipos con hostname en el inventario.")}</td></tr>}
             </tbody>
           </table>
         </div>
       </div>
-      <p className="text-xs text-slate-500">“No encontrado” significa que no coincidió el hostname del inventario con un dispositivo devuelto por ESET. Verifica nombres alternativos antes de concluir que el antivirus no está instalado.</p>
+      <p className="text-xs text-slate-500">La vista “Solo en ESET” incluye dispositivos cuyo sistema operativo corresponde a PC o laptop y excluye Android, iOS, tabletas, relojes y servidores. “No encontrado” significa que no coincidió el hostname del inventario con un dispositivo devuelto por ESET.</p>
     </section>
   );
 }

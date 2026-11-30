@@ -81,7 +81,7 @@ Deno.serve(async (req) => {
 
     if (action === "list") {
       const { data, error } = await supabase.from("eset_dispositivos")
-        .select("eset_uuid, empresa, hostname, display_name, functionality_status, functionality_problem_count, last_sync_time, active_products, deployed_components, device_type, enrollment_status, activo, sincronizado_en")
+        .select("eset_uuid, empresa, hostname, display_name, operating_system, functionality_status, functionality_problem_count, last_sync_time, active_products, deployed_components, device_type, enrollment_status, activo, sincronizado_en")
         .eq("empresa", EMPRESA).eq("activo", true).order("hostname", { ascending: true }).limit(10000);
       if (error) throw error;
       const lastSync = (data || []).map((d: any) => d.sincronizado_en).filter(Boolean).sort().at(-1) || null;
@@ -97,6 +97,7 @@ Deno.serve(async (req) => {
       eset_uuid: String(d.uuid), empresa: EMPRESA,
       hostname: d.systemHostname ? String(d.systemHostname).trim() : null,
       display_name: d.displayName ? String(d.displayName).trim() : null,
+      operating_system: d.operatingSystem?.displayName ? String(d.operatingSystem.displayName).trim() : null,
       functionality_status: d.functionalityStatus || null,
       functionality_problem_count: Number(d.functionalityProblemCount || 0),
       last_sync_time: d.lastSyncTime || null,
