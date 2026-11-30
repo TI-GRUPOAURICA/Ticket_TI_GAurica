@@ -248,6 +248,7 @@ export default function Tickets({ adminNombre, adminCorreo }) {
   const [loading, setLoading]                       = useState(true);
   const [filtroEstado, setFiltroEstado]             = useState("todos");
   const [filtroPrioridad, setFiltroPrioridad]       = useState("todos");
+  const [filtroEmpresa, setFiltroEmpresa]           = useState("todas");
   const [ticketSeleccionado, setTicketSeleccionado] = useState(null);
   const [categorias, setCategorias] = useState([]);
 
@@ -312,10 +313,14 @@ useEffect(() => {
     emergencia: { dot: "#345d9d" },
   };
 
+  const empresasDisponibles = [...new Set(tickets.map((t) => t.empresa?.trim()).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, "es"));
+
   const ticketsFiltrados = tickets.filter((t) => {
     const estadoOk    = filtroEstado    === "todos" || t.estado    === filtroEstado;
     const prioridadOk = filtroPrioridad === "todos" || t.prioridad === filtroPrioridad;
-    return estadoOk && prioridadOk;
+    const empresaOk   = filtroEmpresa   === "todas" || t.empresa?.trim() === filtroEmpresa;
+    return estadoOk && prioridadOk && empresaOk;
   });
 
   return (
@@ -352,6 +357,18 @@ useEffect(() => {
               <option value="alto">Alto</option>
               <option value="critico">Crítico</option>
               <option value="emergencia">Emergencia</option>
+            </select>
+
+            <select
+              value={filtroEmpresa}
+              onChange={(e) => setFiltroEmpresa(e.target.value)}
+              className="text-sm px-3 py-2 rounded-xl focus:outline-none"
+              style={{ background: "#ffffff", border: "1px solid #dbeafe", color: "#1e293b" }}
+            >
+              <option value="todas">Todas las empresas</option>
+              {empresasDisponibles.map((empresa) => (
+                <option key={empresa} value={empresa}>{empresa}</option>
+              ))}
             </select>
 
             <span className="text-xs" style={{ color: "#64748b" }}>
