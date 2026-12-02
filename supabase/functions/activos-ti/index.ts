@@ -59,19 +59,44 @@ Deno.serve(async (req) => {
       let activos = supabase.from("activos_ti").select("*").order("created_at", { ascending: false }).limit(5000);
       let asignaciones = supabase.from("asignaciones_activos").select("*").order("fecha_asignacion", { ascending: false }).limit(5000);
       let colaboradores = supabase.from("colaboradores").select("id,colaborador,correo,empresa,cargo,host").order("colaborador").limit(5000);
+      let comentarios = supabase.from("activos_ti_comentarios").select("*").order("created_at", { ascending: false }).limit(5000);
       if (usuario.rol === "ti_empresa") {
         activos = activos.eq("empresa", usuario.empresa);
         asignaciones = asignaciones.eq("empresa", usuario.empresa);
         colaboradores = colaboradores.eq("empresa", usuario.empresa);
+        comentarios = comentarios.eq("empresa", usuario.empresa);
       }
-      const [activosResp, asignacionesResp, colaboradoresResp] = await Promise.all([activos, asignaciones, colaboradores]);
-      const error = activosResp.error || asignacionesResp.error || colaboradoresResp.error;
+      const [activosResp, asignacionesResp, colaboradoresResp, comentariosResp] = await Promise.all([activos, asignaciones, colaboradores, comentarios]);
+      const error = activosResp.error || asignacionesResp.error || colaboradoresResp.error || comentariosResp.error;
       if (error) throw error;
       return json({
         activos: activosResp.data || [],
         asignaciones: asignacionesResp.data || [],
         colaboradores: colaboradoresResp.data || [],
+        comentarios: comentariosResp.data || [],
       });
+    }
+
+    if (action === "agregar-comentario") {
+      const colaboradorId = String(body.colaboradorId || "").trim();
+      const comentario = String(body.comentario || "").trim();
+      if (!colaboradorId || !comentario || comentario.length > 2000) {
+        return json({ error: "Escribe un comentario de hasta 2000 caracteres." }, 400);
+      }
+      let personaQuery = supabase.from("colaboradores")
+        .select("id,empresa").eq("id", colaboradorId);
+      if (usuario.rol === "ti_empresa") personaQuery = personaQuery.eq("empresa", usuario.empresa);
+      const { data: persona, error: personaError } = await personaQuery.maybeSingle();
+      if (personaError) throw personaError;
+      if (!persona) return json({ error: "No se encontró al colaborador dentro de tu empresa." }, 404);
+      const { error } = await supabase.from("activos_ti_comentarios").insert({
+        colaborador_id: String(persona.id),
+        empresa: persona.empresa,
+        comentario,
+        creado_por: usuario.correo,
+      });
+      if (error) throw error;
+      return json({ success: true });
     }
 
     if (action === "crear-activo") {

@@ -7,6 +7,7 @@ Este módulo registra bienes físicos del área de TI (mouse, mousepad, monitore
 - `src/pages/ActivosTI.jsx`: pantalla del módulo.
 - `supabase/migrations/20261202150000_create_activos_ti.sql`: catálogo e historial, con validación de empresa.
 - `supabase/functions/activos-ti/index.ts`: API que verifica identidad Microsoft, rol y empresa antes de leer o cambiar datos.
+- `supabase/migrations/20261202170000_add_activos_ti_comentarios.sql`: comentarios guardados por colaborador.
 - `supabase/functions/activos-ti/README.md`: configuración de verificación JWT.
 
 ## Conectar al proyecto principal
@@ -37,4 +38,4 @@ La copia de trabajo disponible para esta sesión no incluye `src/App.jsx`, `src/
 
 ## Alcance inicial
 
-La primera versión permite crear activos, asignarlos a colaboradores de la misma empresa, registrar devoluciones, actualizar su estado cuando no están asignados, consultar cards por colaborador y revisar el historial reciente. No edita ni elimina registros históricos.
+La pantalla usa la tabla `colaboradores` como padrón maestro: presenta una card para cada colaborador, aunque aún no tenga asignaciones. En cada card se pueden asignar activos y agregar comentarios persistentes. También permite registrar devoluciones, actualizar el estado cuando no hay una asignación vigente y revisar el historial reciente. Los comentarios quedan en `activos_ti_comentarios`, relacionados con `colaboradores.id` y validados por empresa.
