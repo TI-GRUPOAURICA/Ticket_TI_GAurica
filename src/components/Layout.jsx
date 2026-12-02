@@ -15,6 +15,7 @@ import {
   Printer,
   Bell,
   ShieldCheck,
+  PackageCheck,
   X,
 } from "lucide-react";
 
@@ -156,6 +157,7 @@ export default function Layout({
   currentPage,
   onLogout,
   esAdminGlobal = false,
+  puedeActivosTI = false,
   soloActas = false,
   adminEmail = ""
 }) {
@@ -212,6 +214,9 @@ export default function Layout({
           label: "Inventario",
           icon: Laptop
         },
+        ...(esAdminGlobal || puedeActivosTI ? [
+          { id: "activos-ti", label: "Activos físicos TI", icon: PackageCheck }
+        ] : []),
         {
           id: "eset",
           label: "Protección ESET",

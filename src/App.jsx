@@ -37,6 +37,7 @@ import ReservasLaptop from "./pages/ReservasLaptop";
 import { loginRequest } from "./Config/authConfig";
 import { configurarProveedorTokenMicrosoft } from "./lib/supabase";
 import ESET from "./pages/ESET";
+import ActivosTI from "./pages/ActivosTI";
 
 export default function App() {
 
@@ -169,6 +170,11 @@ export default function App() {
 
         return <Inventario />;
 
+      case "activos-ti":
+        return (esAdmin || esTiEmpresa)
+          ? <ActivosTI empresaUsuario={accesoEmpresa?.empresa || ""} esAdminGlobal={esAdmin} />
+          : <Dashboard onNavigate={setCurrentPage} />;
+
       case "eset":
         return <ESET />;
 
@@ -268,6 +274,7 @@ export default function App() {
         currentPage={currentPage}
         onLogout={handleLogout}
         esAdminGlobal={esAdmin}
+        puedeActivosTI={esTiEmpresa}
         adminEmail={userEmail}
       >
 
