@@ -3,6 +3,7 @@ import { supabase } from "../lib/supabase";
 import emailjs from "@emailjs/browser";
 import React from "react";
 import { CheckCircle2 } from "lucide-react";
+import { GorroNavideno, NieveNavidena } from "../components/NavidadPortal";
 
 const TEMAS = {
   "AURICA": {
@@ -268,6 +269,7 @@ try {
   if (cargandoUsuario) {
     return (
       <div className="min-h-screen flex items-center justify-center" style={{ background: "#f0f4f8" }}>
+        <NieveNavidena />
         <div className="text-center">
           <p style={{ color: "#345D9D", fontWeight: "600" }}>Cargando información...</p>
         </div>
@@ -278,6 +280,7 @@ try {
 if (errorPerfil) {
   return (
     <div className="min-h-screen flex items-center justify-center p-6" style={{ background: tema.bg }}>
+      <NieveNavidena />
       <div className="w-full max-w-md rounded-2xl border bg-white p-7 text-center shadow-sm" style={{ borderColor: tema.border }}>
         <h2 className="text-lg font-bold text-slate-800">No pudimos reconocer tu ficha</h2>
         <p className="mt-3 text-sm leading-6 text-slate-600">{errorPerfil}</p>
@@ -293,6 +296,7 @@ if (enviado) {
       className="min-h-screen w-full flex items-center justify-center p-4 transition-all duration-500"
       style={{ background: tema.bg }}
     >
+      <NieveNavidena />
       <div
         className="bg-white rounded-2xl shadow-sm w-full mx-4 md:mx-auto md:max-w-md"
         style={{ border: `1px solid ${tema.border}`, padding: "clamp(24px, 5vw, 40px)" }}
@@ -335,6 +339,7 @@ if (enviado) {
       className="min-h-screen w-full flex items-center justify-center transition-all duration-500"
       style={{ background: tema.bg, padding: "clamp(16px, 4vw, 32px)" }}
     >
+      <NieveNavidena />
       <div className="w-full" style={{ maxWidth: "min(100%, 520px)" }}>
 
         <div className="mb-3">
@@ -435,7 +440,7 @@ if (enviado) {
               >
                 <div className="flex items-center gap-2 flex-1 min-w-0">
                   {tema.logo && (
-                    <img src={tema.logo} alt={tema.nombre} className="h-12 w-auto object-contain flex-shrink-0" />
+                    <GorroNavideno><img src={tema.logo} alt={tema.nombre} className="h-12 w-auto object-contain flex-shrink-0" /></GorroNavideno>
                   )}
                   <div className="min-w-0">
                     <p className="font-medium truncate" style={{ color: tema.text, fontSize: "clamp(12px, 3vw, 14px)" }}>

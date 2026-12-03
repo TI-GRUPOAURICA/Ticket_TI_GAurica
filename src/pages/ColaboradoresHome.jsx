@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { Ticket, ClipboardList, FileSignature, CalendarDays, X, Laptop, Clock, ChevronLeft, ChevronRight } from "lucide-react";
+import { GorroNavideno, NieveNavidena } from "../components/NavidadPortal";
 
 const EMPRESA_LOGOS = {
   AURICA: "/grupoaurica-letrasazules.png",
@@ -111,8 +112,9 @@ export default function ColaboradorHome({
   return (
     <div className="min-h-screen flex items-center justify-center px-6" style={{ background: "#f0f4f8" }}>
       <div className="w-full max-w-md">
+        <NieveNavidena />
         <div className="text-center mb-10">
-          <img src={logo} alt={nombreEmpresa} className="w-64 h-20 mx-auto object-contain mb-6" />
+          <GorroNavideno><img src={logo} alt={nombreEmpresa} className="w-64 h-20 mx-auto object-contain mb-6" /></GorroNavideno>
           <h1 className="text-3xl font-bold mb-2" style={{ color: tema.primary }}>Hola {user?.name || "Colaborador"}</h1>
           <p style={{ color: "#718096", fontSize: "14px", marginTop: "4px" }}>Gestiona tus solicitudes de soporte de forma rápida y sencilla.</p>
         </div>

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { supabase } from "../lib/supabase";
+import { GorroNavideno, NieveNavidena } from "../components/NavidadPortal";
 
 // =============================================================
 // COMPONENTE: SeguimientoTicket
@@ -69,6 +70,7 @@ export default function SeguimientoTicket({ onVolver }) {
       className="min-h-screen flex items-center justify-center px-6"
       style={{ background: "#eff6ff" }}
     >
+      <NieveNavidena />
       <div className="w-full max-w-xl">
 
         {/* --------------------------------------------------------
@@ -98,7 +100,7 @@ export default function SeguimientoTicket({ onVolver }) {
 
           {/* Título y subtítulo de la sección */}
           <h1 className="text-3xl font-bold text-center" style={{ color: "#345D9D" }}>
-            Seguimiento de ticket
+            <GorroNavideno>Seguimiento de ticket</GorroNavideno>
           </h1>
           <p className="text-center mt-2 mb-8" style={{ color: "#64748b" }}>
             Consulta el estado de tu solicitud
