@@ -1,8 +1,6 @@
 const ACTIVO_EN_DICIEMBRE = new Date().getMonth() === 11;
 const COPOS = Array.from({ length: 34 }, (_, indice) => ({
-  left: indice % 2 === 0
-    ? `${0.5 + (Math.floor(indice / 2) % 5) * 0.35}%`
-    : `${99.5 - (Math.floor(indice / 2) % 5) * 0.35}%`,
+  left: `${(indice * 37 + 11) % 100}%`,
   delay: `-${(indice * 7) % 18}s`,
   duration: `${12 + (indice % 10)}s`,
   size: `${9 + (indice % 8)}px`,
@@ -13,8 +11,8 @@ const estilos = `
 .portal-navidad-nieve{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:40}
 .portal-navidad-copo{position:absolute;top:-22px;color:#9fc5ee;text-shadow:0 1px 3px #fff;animation:portal-navidad-caida linear infinite;will-change:transform}
 @keyframes portal-navidad-caida{from{transform:translate3d(0,-20px,0) rotate(0)}to{transform:translate3d(24px,110vh,0) rotate(360deg)}}
-.portal-navidad-logo{position:relative;display:inline-block}
-.portal-navidad-gorro{position:absolute;width:30px;height:26px;top:-12px;right:-7px;z-index:2;transform:rotate(12deg);filter:drop-shadow(0 1px 1px #64748b66)}
+.portal-navidad-logo{position:relative;display:inline-flex;flex:0 0 auto;width:max-content;max-width:100%;align-items:center}
+.portal-navidad-gorro{position:absolute;width:30px;height:26px;top:-8px;left:70%;right:auto;z-index:2;transform:rotate(12deg);filter:drop-shadow(0 1px 1px #64748b66)}
 @media(prefers-reduced-motion:reduce){.portal-navidad-copo{animation:none;top:12%;will-change:auto}}
 `;
 
