@@ -1,6 +1,8 @@
 const ACTIVO_EN_DICIEMBRE = new Date().getMonth() === 11;
 const COPOS = Array.from({ length: 34 }, (_, indice) => ({
-  left: `${(indice * 37 + 11) % 100}%`,
+  left: indice % 2 === 0
+    ? `${0.5 + (Math.floor(indice / 2) % 5) * 0.35}%`
+    : `${99.5 - (Math.floor(indice / 2) % 5) * 0.35}%`,
   delay: `-${(indice * 7) % 18}s`,
   duration: `${12 + (indice % 10)}s`,
   size: `${9 + (indice % 8)}px`,
