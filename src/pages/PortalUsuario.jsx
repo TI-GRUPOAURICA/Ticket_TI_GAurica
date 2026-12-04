@@ -354,8 +354,9 @@ if (enviado) {
 
         <div
           className="bg-white rounded-2xl shadow-sm transition-all duration-500"
-          style={{ border: `1px solid ${tema.border}`, padding: "clamp(16px, 4vw, 24px)" }}
+          style={{ border: `1px solid ${tema.border}`, padding: "clamp(16px, 4vw, 24px)", position: "relative" }}
         >
+          <GorroNavideno ubicacion="esquina" />
 
           {/* PASO 1 — Búsqueda manual */}
           {paso === 1 && (
@@ -440,7 +441,7 @@ if (enviado) {
               >
                 <div className="flex items-center gap-2 flex-1 min-w-0">
                   {tema.logo && (
-                    <GorroNavideno><img src={tema.logo} alt={tema.nombre} className="h-12 w-auto object-contain flex-shrink-0" /></GorroNavideno>
+                    <img src={tema.logo} alt={tema.nombre} className="h-12 w-auto object-contain flex-shrink-0" />
                   )}
                   <div className="min-w-0">
                     <p className="font-medium truncate" style={{ color: tema.text, fontSize: "clamp(12px, 3vw, 14px)" }}>
