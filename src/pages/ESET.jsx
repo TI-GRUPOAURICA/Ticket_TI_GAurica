@@ -250,12 +250,12 @@ export default function ESET() {
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1120px] text-left text-sm">
+          <table className="w-full min-w-[980px] text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr>
-              <th className="px-4 py-3">Hostname ESET / CRM</th><th className="px-4 py-3">Empresa</th><th className="px-4 py-3">Colaborador</th><th className="px-4 py-3">Sistema operativo</th><th className="px-4 py-3">Estado ESET</th><th className="px-4 py-3">Licencias y módulos</th><th className="px-4 py-3">Funcionamiento</th><th className="px-4 py-3">Última conexión</th>
+              <th className="px-4 py-3">Hostname ESET / CRM</th><th className="px-4 py-3">Empresa</th><th className="px-4 py-3">Colaborador</th><th className="px-4 py-3">Estado ESET</th><th className="px-4 py-3">Licencias y módulos</th><th className="px-4 py-3">Funcionamiento</th><th className="px-4 py-3">Última conexión</th>
             </tr></thead>
             <tbody className="divide-y divide-slate-100">
-              {cargando ? <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-500">Cargando datos de ESET y colaboradores…</td></tr> :
+              {cargando ? <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-500">Cargando datos de ESET y colaboradores…</td></tr> :
                 filasTabla.length ? filasTabla.map((fila) => {
                   const productos = productosConVencimiento(fila.eset);
                   const componentes = componentesInstalados(fila.eset);
@@ -263,7 +263,6 @@ export default function ESET() {
                     <td className="px-4 py-3 font-semibold text-slate-900">{fila.host}</td>
                     <td className="px-4 py-3">{fila.empresa.length ? fila.empresa.join(", ") : <span className="text-slate-400">Sin empresa</span>}</td>
                     <td className="px-4 py-3">{fila.colaboradores.length ? fila.colaboradores.join(", ") : <span className="text-amber-700">Sin colaborador vinculado</span>}</td>
-                    <td className="px-4 py-3">{fila.sistema}</td>
                     <td className="px-4 py-3">{fila.eset ?
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-green-50 px-2.5 py-1 text-xs font-semibold text-green-700"><CheckCircle2 size={14} /> Administrado por ESET</span> :
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700"><CircleAlert size={14} /> No visto en ESET</span>}</td>
@@ -274,7 +273,7 @@ export default function ESET() {
                     <td className="px-4 py-3">{fila.eset ? estadoEset(fila.eset.functionality_status) : "—"}</td>
                     <td className="px-4 py-3">{fila.eset ? formatearFecha(fila.eset.last_sync_time) : "—"}</td>
                   </tr>;
-                }) : <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-500">No hay PCs o laptops que coincidan con esos filtros.</td></tr>}
+                }) : <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-500">No hay PCs o laptops que coincidan con esos filtros.</td></tr>}
             </tbody>
           </table>
         </div>
