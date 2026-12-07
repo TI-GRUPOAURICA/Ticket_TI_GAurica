@@ -7,7 +7,10 @@ import { supabase } from "../lib/supabase";
 const EMPRESA = "METALAB";
 const normalizarHost = (valor) => String(valor || "").trim().toUpperCase()
   .replace(/\.[A-Z0-9.-]+$/, "").replace(/[^A-Z0-9]/g, "");
-const codigoEquipo = (valor) => normalizarHost(valor).match(/(?:PC|LAP)\d{2,}/)?.[0] || "";
+const codigoEquipo = (valor) => {
+  const coincidencia = normalizarHost(valor).match(/(PC|LAP)0*(\d+)/);
+  return coincidencia ? coincidencia[1] + Number(coincidencia[2]) : "";
+};
 const esPcOLaptop = (dispositivo) => {
   const sistema = normalizarHost(dispositivo?.operating_system);
   if (!sistema || /ANDROID|IOS|IPADOS|IPHONE|IPAD|MOBILE|TABLET|WATCH|SERVER/.test(sistema)) return false;
