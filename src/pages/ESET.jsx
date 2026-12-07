@@ -10,9 +10,9 @@ const codigoEquipo = (valor) => {
   const coincidencia = normalizarHost(valor).match(/(PC|LAP)0*(\d+)/);
   return coincidencia ? coincidencia[1] + Number(coincidencia[2]) : "";
 };
-const esPcOLaptop = (dispositivo) => {
+const esDispositivoComputo = (dispositivo) => {
   const sistema = normalizarHost(dispositivo?.operating_system);
-  if (!sistema || /ANDROID|IOS|IPADOS|IPHONE|IPAD|MOBILE|TABLET|WATCH|SERVER/.test(sistema)) return false;
+  if (!sistema || /ANDROID|IOS|IPADOS|IPHONE|IPAD|MOBILE|TABLET|WATCH/.test(sistema)) return false;
   return /WINDOWS|MACOS|MAC OS|LINUX|UBUNTU|DEBIAN|CHROME ?OS/.test(sistema);
 };
 const formatearFecha = (valor) => {
@@ -164,7 +164,7 @@ export default function ESET() {
       return [...new Map(codigos.flatMap((codigo) => indiceCodigo.get(codigo) || [])
         .map((persona) => [idColaborador(persona), persona])).values()];
     };
-    const equipos = dispositivos.filter(esPcOLaptop);
+    const equipos = dispositivos.filter(esDispositivoComputo);
     const vinculados = new Set();
     const filasEset = equipos.map((equipo) => {
       const aliases = [equipo.hostname, equipo.display_name, ...(equipo.host_aliases || [])].filter(Boolean);
@@ -250,7 +250,7 @@ export default function ESET() {
       </header>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-4"><div className="flex items-center gap-2 text-sm text-slate-500"><Laptop size={17} /> PCs y laptops en esta vista</div><p className="mt-2 text-2xl font-bold text-slate-900">{filasTabla.length}</p></div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4"><div className="flex items-center gap-2 text-sm text-slate-500"><Laptop size={17} /> Equipos en esta vista</div><p className="mt-2 text-2xl font-bold text-slate-900">{filasTabla.length}</p></div>
         <div className="rounded-xl border border-green-200 bg-white p-4"><div className="flex items-center gap-2 text-sm text-slate-500"><CheckCircle2 size={17} className="text-green-600" /> Administrados por ESET</div><p className="mt-2 text-2xl font-bold text-green-700">{encontrados}</p></div>
         <div className="rounded-xl border border-amber-200 bg-white p-4"><div className="flex items-center gap-2 text-sm text-slate-500"><CircleAlert size={17} className="text-amber-600" /> En CRM, no vistos por ESET</div><p className="mt-2 text-2xl font-bold text-amber-700">{noEncontrados}</p></div>
         <div className="rounded-xl border border-blue-200 bg-white p-4"><div className="flex items-center gap-2 text-sm text-slate-500"><ShieldCheck size={17} className="text-blue-700" /> Sin colaborador asociado</div><p className="mt-2 text-2xl font-bold text-blue-800">{sinColaborador}</p></div>
@@ -302,7 +302,7 @@ export default function ESET() {
                     <td className="px-4 py-3">{fila.eset ? estadoEset(fila.eset.functionality_status) : "—"}</td>
                     <td className="px-4 py-3">{fila.eset ? formatearFecha(fila.eset.last_sync_time) : "—"}</td>
                   </tr>;
-                }) : <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-500">No hay PCs o laptops que coincidan con esos filtros.</td></tr>}
+                }) : <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-500">No hay equipos que coincidan con esos filtros.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -311,7 +311,7 @@ export default function ESET() {
         <span className="font-semibold text-slate-800">Total en la lista: {filasTabla.length} equipos</span>
         <span>{encontrados} administrados por ESET · {noEncontrados} no vistos por ESET · {sinColaborador} sin colaborador asociado</span>
       </div>
-      <p className="text-xs text-slate-500">Cada fila representa un PC o laptop visto por ESET o registrado en colaboradores. El hostname y la protección vienen de ESET cuando está administrado; la empresa y el colaborador se asocian desde la tabla colaboradores por hostname y código de equipo. Se excluyen celulares, tabletas, relojes y servidores.</p>
+      <p className="text-xs text-slate-500">Cada fila representa un equipo de escritorio, laptop o servidor visto por ESET o registrado en colaboradores. El hostname y la protección vienen de ESET cuando está administrado; la empresa y el colaborador se asocian desde la tabla colaboradores por hostname y código de equipo. Se excluyen celulares, tabletas y relojes.</p>
     </section>
   );
 }
