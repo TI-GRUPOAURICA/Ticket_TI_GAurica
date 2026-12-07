@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMsal } from "@azure/msal-react";
-import { CheckCircle2, CircleAlert, Clock3, Laptop, RefreshCw, Search, ShieldCheck } from "lucide-react";
+import { CheckCircle2, CircleAlert, Clock3, Download, Laptop, RefreshCw, Search, ShieldCheck } from "lucide-react";
 import { loginRequest } from "../Config/authConfig";
 import { supabase } from "../lib/supabase";
 
@@ -205,6 +205,29 @@ export default function ESET() {
   const noEncontrados = filasTabla.length - encontrados;
   const sinColaborador = filasTabla.filter((fila) => fila.eset && !fila.colaboradores.length).length;
 
+  function exportarReporte() {
+    const columnas = ["Hostname", "Empresa", "Colaborador", "Estado ESET", "Licencias", "Módulos", "Funcionamiento", "Última conexión"];
+    const escaparCSV = (valor) => `"${String(valor ?? "").replace(/"/g, '""')}"`;
+    const filasCSV = filasTabla.map((fila) => [
+      fila.host,
+      fila.empresa.join(", ") || "Sin empresa asociada",
+      fila.colaboradores.join(", ") || "Sin colaborador asociado",
+      fila.eset ? "Administrado por ESET" : "No visto en ESET",
+      productosConVencimiento(fila.eset).map((producto) => producto.nombre + (producto.vencimiento ? " (vigente hasta " + producto.vencimiento + ")" : "")).join(", "),
+      componentesInstalados(fila.eset).join(", "),
+      fila.eset ? estadoEset(fila.eset.functionality_status) : "",
+      fila.eset ? formatearFecha(fila.eset.last_sync_time) : "",
+    ]);
+    const contenido = [columnas, ...filasCSV].map((fila) => fila.map(escaparCSV).join(";")).join("\r\n");
+    const archivo = new Blob(["\uFEFF", contenido], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(archivo);
+    const enlace = document.createElement("a");
+    enlace.href = url;
+    enlace.download = "reporte-eset-" + new Date().toISOString().slice(0, 10) + ".csv";
+    enlace.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   return (
     <section className="space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-4">
@@ -212,12 +235,18 @@ export default function ESET() {
           <h1 className="text-3xl font-bold text-slate-900">Protección ESET</h1>
           <p className="mt-1 text-sm text-slate-600">Vista unificada de PCs y laptops de ESET con sus colaboradores y empresas del CRM.</p>
         </div>
-        <button type="button" onClick={sincronizar} disabled={sincronizando || cargando}
-          className="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
-          style={{ background: "#345D9D" }}>
-          <RefreshCw size={16} className={sincronizando ? "animate-spin" : ""} />
-          {sincronizando ? "Sincronizando…" : "Sincronizar ahora"}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={exportarReporte} disabled={cargando || !filasTabla.length}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-50">
+            <Download size={16} /> Descargar reporte CSV
+          </button>
+          <button type="button" onClick={sincronizar} disabled={sincronizando || cargando}
+            className="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+            style={{ background: "#345D9D" }}>
+            <RefreshCw size={16} className={sincronizando ? "animate-spin" : ""} />
+            {sincronizando ? "Sincronizando…" : "Sincronizar ahora"}
+          </button>
+        </div>
       </header>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -277,6 +306,10 @@ export default function ESET() {
             </tbody>
           </table>
         </div>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600">
+        <span className="font-semibold text-slate-800">Total en la lista: {filasTabla.length} equipos</span>
+        <span>{encontrados} administrados por ESET · {noEncontrados} no vistos por ESET · {sinColaborador} sin colaborador asociado</span>
       </div>
       <p className="text-xs text-slate-500">Cada fila representa un PC o laptop visto por ESET o registrado en colaboradores. El hostname y la protección vienen de ESET cuando está administrado; la empresa y el colaborador se asocian desde la tabla colaboradores por hostname y código de equipo. Se excluyen celulares, tabletas, relojes y servidores.</p>
     </section>
