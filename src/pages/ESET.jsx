@@ -5,7 +5,9 @@ import { loginRequest } from "../Config/authConfig";
 import { supabase } from "../lib/supabase";
 
 const EMPRESA = "METALAB";
-const normalizarHost = (valor) => String(valor || "").trim().toUpperCase();
+const normalizarHost = (valor) => String(valor || "").trim().toUpperCase()
+  .replace(/\.[A-Z0-9.-]+$/, "").replace(/[^A-Z0-9]/g, "");
+const codigoEquipo = (valor) => normalizarHost(valor).match(/(?:PC|LAP)\d{2,}/)?.[0] || "";
 const esPcOLaptop = (dispositivo) => {
   const sistema = normalizarHost(dispositivo?.operating_system);
   if (!sistema || /ANDROID|IOS|IPADOS|IPHONE|IPAD|MOBILE|TABLET|WATCH|SERVER/.test(sistema)) return false;
@@ -16,8 +18,55 @@ const formatearFecha = (valor) => {
   const fecha = new Date(valor);
   return Number.isNaN(fecha.getTime()) ? "Sin dato" : fecha.toLocaleString("es-PE", { timeZone: "America/Lima" });
 };
-const productosActivos = (equipo) => (equipo?.active_products || [])
-  .map((producto) => producto?.name || producto?.displayName || producto?.display_name).filter(Boolean);
+const nombresDe = (lista = []) => [...new Set((Array.isArray(lista) ? lista : []).map((producto) => {
+  if (typeof producto === "string") return producto.trim();
+  if (!producto || typeof producto !== "object") return "";
+  const nombre = producto.name || producto.displayName || producto.display_name || producto.productName ||
+    producto.product_name || producto.licenseName || producto.license_name || producto.product;
+  return typeof nombre === "string" ? nombre.trim() : "";
+}).filter(Boolean))];
+const productosConVencimiento = (equipo) => [...new Map((Array.isArray(equipo?.active_products) ? equipo.active_products : [])
+  .map((producto) => {
+    const nombre = typeof producto === "string" ? producto.trim() : (producto?.name || producto?.displayName || producto?.display_name || "");
+    if (!nombre) return null;
+    const fecha = producto?.validityDate;
+    const vencimiento = fecha?.year && fecha?.month && fecha?.day
+      ? new Date(Date.UTC(fecha.year, fecha.month - 1, fecha.day)).toLocaleDateString("es-PE", { timeZone: "UTC" })
+      : "";
+    const clave = nombre + ":" + (producto?.subscriptionUuid || producto?.unitPoolUuid || vencimiento);
+    return [clave, { nombre, vencimiento }];
+  }).filter(Boolean)).values()];
+const componentesInstalados = (equipo) => nombresDe(equipo?.deployed_components);
+const combinarDispositivos = (lista) => {
+  const agrupados = new Map();
+  for (const dispositivo of lista) {
+    const host = dispositivo.hostname || dispositivo.display_name || dispositivo.eset_uuid;
+    const codigo = codigoEquipo(dispositivo.hostname) || codigoEquipo(dispositivo.display_name);
+    const clave = codigo || normalizarHost(host);
+    if (!clave) continue;
+    const anterior = agrupados.get(clave);
+    if (!anterior) {
+      agrupados.set(clave, { ...dispositivo, host_aliases: [dispositivo.hostname, dispositivo.display_name].filter(Boolean) });
+      continue;
+    }
+    agrupados.set(clave, {
+      ...anterior,
+      hostname: anterior.hostname || dispositivo.hostname,
+      display_name: anterior.display_name || dispositivo.display_name,
+      operating_system: anterior.operating_system || dispositivo.operating_system,
+      functionality_status: [anterior.functionality_status, dispositivo.functionality_status].includes("DEVICE_FUNCTIONALITY_STATUS_ATTENTION_REQUIRED")
+        ? "DEVICE_FUNCTIONALITY_STATUS_ATTENTION_REQUIRED" : (anterior.functionality_status || dispositivo.functionality_status),
+      last_sync_time: [anterior.last_sync_time, dispositivo.last_sync_time].filter(Boolean).sort().at(-1) || null,
+      active_products: [...(anterior.active_products || []), ...(dispositivo.active_products || [])],
+      deployed_components: [...(anterior.deployed_components || []), ...(dispositivo.deployed_components || [])],
+      host_aliases: [...new Set([...(anterior.host_aliases || []), dispositivo.hostname, dispositivo.display_name].filter(Boolean))],
+    });
+  }
+  return [...agrupados.values()].map((dispositivo) => ({
+    ...dispositivo,
+    deployed_components: nombresDe(dispositivo.deployed_components),
+  }));
+};
 const estadoEset = (valor) => ({
   DEVICE_FUNCTIONALITY_STATUS_OK: "Correcto",
   DEVICE_FUNCTIONALITY_STATUS_ATTENTION_RECOMMENDED: "Atención recomendada",
@@ -63,7 +112,7 @@ export default function ESET() {
         supabase.from("colaboradores").select("empresa, host, colaborador, tipo").eq("empresa", EMPRESA),
       ]);
       if (respuestaInventario.error) throw respuestaInventario.error;
-      setDispositivos(respuestaEset.devices || []);
+      setDispositivos(combinarDispositivos(respuestaEset.devices || []));
       setUltimaSync(respuestaEset.lastSync || null);
       setInventario(respuestaInventario.data || []);
     } catch (err) {
@@ -97,14 +146,21 @@ export default function ESET() {
       const nombre = normalizarHost(dispositivo.display_name);
       if (host) indice.set(host, dispositivo);
       if (nombre && !indice.has(nombre)) indice.set(nombre, dispositivo);
+      for (const alias of dispositivo.host_aliases || []) {
+        const claveAlias = normalizarHost(alias);
+        if (claveAlias && !indice.has(claveAlias)) indice.set(claveAlias, dispositivo);
+      }
+      const codigo = codigoEquipo(dispositivo.hostname) || codigoEquipo(dispositivo.display_name);
+      if (codigo && !indice.has("CODIGO:" + codigo)) indice.set("CODIGO:" + codigo, dispositivo);
     }
     return indice;
   }, [dispositivos]);
 
   const hostsCrm = useMemo(() => new Set(inventario.map((e) => normalizarHost(e.host)).filter(Boolean)), [inventario]);
   const filas = useMemo(() => inventario.filter((e) => e.host).map((equipo) => ({
-    ...equipo, eset: indiceEset.get(normalizarHost(equipo.host)) || null,
-  })).filter((equipo) => {
+    ...equipo, eset: indiceEset.get(normalizarHost(equipo.host)) ||
+      (codigoEquipo(equipo.host) ? indiceEset.get("CODIGO:" + codigoEquipo(equipo.host)) : null) || null,
+  })).filter((equipo) => equipo.eset ? esPcOLaptop(equipo.eset) : Boolean(codigoEquipo(equipo.host))).filter((equipo) => {
     const texto = (busqueda + " " + equipo.host + " " + equipo.colaborador).toLowerCase();
     return !busqueda || texto.includes(busqueda.toLowerCase());
   }).sort((a, b) => String(a.host).localeCompare(String(b.host), "es")), [inventario, indiceEset, busqueda]);
@@ -115,7 +171,9 @@ export default function ESET() {
   const dispositivosFueraInventario = equiposComputadora.filter((d) => {
     const host = normalizarHost(d.hostname);
     const nombre = normalizarHost(d.display_name);
-    return !hostsCrm.has(host) && !hostsCrm.has(nombre);
+    const codigo = codigoEquipo(d.hostname) || codigoEquipo(d.display_name);
+    return !hostsCrm.has(host) && !hostsCrm.has(nombre) &&
+      !(codigo && inventario.some((e) => codigoEquipo(e.host) === codigo));
   }).map((dispositivo) => ({
     ...dispositivo,
     host: dispositivo.hostname || dispositivo.display_name || dispositivo.eset_uuid,
@@ -176,12 +234,13 @@ export default function ESET() {
         <div className="overflow-x-auto">
           <table className="w-full min-w-[950px] text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr>
-              <th className="px-4 py-3">Equipo / hostname</th><th className="px-4 py-3">Colaborador</th><th className="px-4 py-3">Sistema operativo</th><th className="px-4 py-3">Estado ESET</th><th className="px-4 py-3">Producto activo</th><th className="px-4 py-3">Funcionamiento</th><th className="px-4 py-3">Última conexión</th>
+              <th className="px-4 py-3">Equipo / hostname</th><th className="px-4 py-3">Colaborador</th><th className="px-4 py-3">Sistema operativo</th><th className="px-4 py-3">Estado ESET</th><th className="px-4 py-3">Productos y módulos reportados</th><th className="px-4 py-3">Funcionamiento</th><th className="px-4 py-3">Última conexión</th>
             </tr></thead>
             <tbody className="divide-y divide-slate-100">
               {cargando ? <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-500">Cargando datos de ESET…</td></tr> :
                 filasTabla.length ? filasTabla.map((fila) => {
-                  const productos = productosActivos(fila.eset);
+                  const productos = productosConVencimiento(fila.eset);
+                  const componentes = componentesInstalados(fila.eset);
                   return <tr key={fila.empresa + ":" + fila.host} className="text-slate-700">
                     <td className="px-4 py-3 font-semibold text-slate-900">{fila.host}</td>
                     <td className="px-4 py-3">{fila.colaborador || "Sin asignar"}</td>
@@ -189,7 +248,10 @@ export default function ESET() {
                     <td className="px-4 py-3">{fila.eset ?
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-green-50 px-2.5 py-1 text-xs font-semibold text-green-700"><CheckCircle2 size={14} /> Administrado por ESET</span> :
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700"><CircleAlert size={14} /> No encontrado</span>}</td>
-                    <td className="px-4 py-3">{productos.length ? productos.join(", ") : (fila.eset ? "Sin producto reportado" : "—")}</td>
+                    <td className="px-4 py-3">{fila.eset ? (productos.length || componentes.length ? <div className="space-y-1">
+                      {productos.length > 0 && <div><span className="font-medium">Licencias:</span> {productos.map((producto) => producto.nombre + (producto.vencimiento ? " (vigente hasta " + producto.vencimiento + ")" : "")).join(", ")}</div>}
+                      {componentes.length > 0 && <div className="text-xs text-slate-500"><span className="font-medium">Módulos:</span> {componentes.join(", ")}</div>}
+                    </div> : "ESET lo administra; la API no reportó productos ni módulos") : "—"}</td>
                     <td className="px-4 py-3">{fila.eset ? estadoEset(fila.eset.functionality_status) : "—"}</td>
                     <td className="px-4 py-3">{fila.eset ? formatearFecha(fila.eset.last_sync_time) : "—"}</td>
                   </tr>;
@@ -198,7 +260,7 @@ export default function ESET() {
           </table>
         </div>
       </div>
-      <p className="text-xs text-slate-500">La vista “Solo en ESET” incluye dispositivos cuyo sistema operativo corresponde a PC o laptop y excluye Android, iOS, tabletas, relojes y servidores. “No encontrado” significa que no coincidió el hostname del inventario con un dispositivo devuelto por ESET.</p>
+      <p className="text-xs text-slate-500">La vista “Solo en ESET” reúne PCs y laptops por hostname y código de equipo (por ejemplo, PC009 o LAP012), para reconocer aliases diferentes y consolidar sus productos/módulos sin repetirlos. Excluye celulares, tabletas, relojes y servidores. La lista de productos depende de los campos que ESET devuelva en su API.</p>
     </section>
   );
 }
