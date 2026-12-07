@@ -16,6 +16,8 @@ import {
   KeyRound,
   ChevronRight,
   WifiOff,
+  Server,
+  ShieldCheck,
 } from "lucide-react";
 
 const MICROSOFT365_EDGE_FUNCTION =
@@ -29,6 +31,17 @@ const EMPRESAS_EXCLUIDAS_FILTRO = ["TERREMETAL"];
 // Umbrales (en días) para las alertas de "equipo sin sincronizar".
 const DIAS_ALERTA_ATENCION = 3; // 3 a 6 días -> amarillo
 const DIAS_ALERTA_CRITICO = 7;  // 7+ días -> rojo
+const normalizarHostEset = (valor) => String(valor || "").trim().toUpperCase()
+  .replace(/\.[A-Z0-9.-]+$/, "").replace(/[^A-Z0-9]/g, "");
+const codigoEquipoEset = (valor) => {
+  const coincidencia = normalizarHostEset(valor).match(/(PC|LAP)0*(\d+)/);
+  return coincidencia ? coincidencia[1] + Number(coincidencia[2]) : "";
+};
+const esDispositivoComputoEset = (dispositivo) => {
+  const sistema = normalizarHostEset(dispositivo?.operating_system);
+  if (!sistema || /ANDROID|IOS|IPADOS|IPHONE|IPAD|MOBILE|TABLET|WATCH/.test(sistema)) return false;
+  return /WINDOWS|MACOS|MAC OS|LINUX|UBUNTU|DEBIAN|CHROME ?OS/.test(sistema);
+};
  
 export default function Dashboard({ onNavigate }) {
 
@@ -44,6 +57,10 @@ export default function Dashboard({ onNavigate }) {
   const [loadingLicencias, setLoadingLicencias] = useState(true);
   const [errorLicenciasMicrosoft, setErrorLicenciasMicrosoft] = useState("");
   const [loadingEstados, setLoadingEstados] = useState(true);
+  const [dispositivosEset, setDispositivosEset] = useState([]);
+  const [ultimaSyncEset, setUltimaSyncEset] = useState(null);
+  const [loadingEset, setLoadingEset] = useState(true);
+  const [errorEset, setErrorEset] = useState("");
 
   // ---- Filtro activo del dashboard ----
   // "" = todas las empresas
@@ -56,6 +73,46 @@ export default function Dashboard({ onNavigate }) {
     fetchInventario();
     fetchEstadosAgente();
   }, []);
+  useEffect(() => {
+    if (inProgress !== InteractionStatus.None) return undefined;
+    if (!accounts?.length) {
+      setLoadingEset(false);
+      return undefined;
+    }
+    let vigente = true;
+    const cargarResumenEset = async () => {
+      setLoadingEset(true);
+      setErrorEset("");
+      try {
+        const token = await instance.acquireTokenSilent({
+          account: accounts[0],
+          scopes: loginRequest?.scopes || ["User.Read"],
+        });
+        const base = String(import.meta.env.VITE_SUPABASE_URL || "").replace(/\/$/, "");
+        const response = await fetch(base + "/functions/v1/eset-inventory", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            apikey: import.meta.env.VITE_SUPABASE_ANON_KEY,
+            Authorization: "Bearer " + token.accessToken,
+          },
+          body: JSON.stringify({ action: "list" }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.message || "No se pudo consultar ESET.");
+        if (vigente) {
+          setDispositivosEset(data.devices || []);
+          setUltimaSyncEset(data.lastSync || null);
+        }
+      } catch (error) {
+        if (vigente) setErrorEset(error?.message || "No se pudo cargar el resumen ESET.");
+      } finally {
+        if (vigente) setLoadingEset(false);
+      }
+    };
+    cargarResumenEset();
+    return () => { vigente = false; };
+  }, [instance, accounts, inProgress]);
  
   const fetchData = async () => {
     const { data } = await supabase
@@ -312,6 +369,51 @@ export default function Dashboard({ onNavigate }) {
 
   const equiposCriticos = notificacionesEquipos.filter((e) => e.nivel === "critico");
   const equiposAtencion = notificacionesEquipos.filter((e) => e.nivel === "atencion");
+  const resumenEset = useMemo(() => {
+    const agrupados = new Map();
+    dispositivosEset.filter(esDispositivoComputoEset).forEach((dispositivo) => {
+      const host = dispositivo.hostname || dispositivo.display_name || dispositivo.eset_uuid;
+      const codigo = codigoEquipoEset(dispositivo.hostname) || codigoEquipoEset(dispositivo.display_name);
+      const clave = codigo || normalizarHostEset(host);
+      if (!clave) return;
+      const anterior = agrupados.get(clave);
+      if (!anterior) {
+        agrupados.set(clave, { dispositivo, aliases: new Set([dispositivo.hostname, dispositivo.display_name].filter(Boolean)) });
+      } else {
+        [dispositivo.hostname, dispositivo.display_name].filter(Boolean).forEach((alias) => anterior.aliases.add(alias));
+        if (dispositivo.functionality_status === "DEVICE_FUNCTIONALITY_STATUS_ATTENTION_REQUIRED") anterior.dispositivo = dispositivo;
+      }
+    });
+    const filasEset = [...agrupados.values()].map(({ dispositivo, aliases }) => {
+      const aliasesNorm = new Set([...aliases].map(normalizarHostEset));
+      const codigos = new Set([...aliases].map(codigoEquipoEset).filter(Boolean));
+      const personas = equiposRaw.filter((persona) => persona.host && (
+        aliasesNorm.has(normalizarHostEset(persona.host)) ||
+        (codigoEquipoEset(persona.host) && codigos.has(codigoEquipoEset(persona.host)))
+      ));
+      return { dispositivo, personas };
+    }).filter((fila) => !filtroEmpresa || fila.personas.some((persona) => persona.empresa === filtroEmpresa));
+    const vinculados = new Set(filasEset.flatMap((fila) => fila.personas).map((persona) =>
+      [persona.empresa, persona.host, persona.colaborador].map(normalizarHostEset).join(":")
+    ));
+    const filasCrm = equiposRaw.filter((persona) => {
+      if (!persona.host || !codigoEquipoEset(persona.host)) return false;
+      if (filtroEmpresa && persona.empresa !== filtroEmpresa) return false;
+      const id = [persona.empresa, persona.host, persona.colaborador].map(normalizarHostEset).join(":");
+      return !vinculados.has(id);
+    });
+    return {
+      total: filasEset.length + filasCrm.length,
+      administrados: filasEset.length,
+      noEncontrados: filasCrm.length,
+      sinColaborador: filasEset.filter((fila) => !fila.personas.some((persona) => persona.colaborador)).length,
+      servidores: filasEset.filter((fila) => /SERVER/.test(normalizarHostEset(fila.dispositivo.operating_system))).length,
+      atencion: filasEset.filter((fila) => [
+        "DEVICE_FUNCTIONALITY_STATUS_ATTENTION_RECOMMENDED",
+        "DEVICE_FUNCTIONALITY_STATUS_ATTENTION_REQUIRED",
+      ].includes(fila.dispositivo.functionality_status)).length,
+    };
+  }, [dispositivosEset, equiposRaw, filtroEmpresa]);
  
   const maxCat = porCategoria[0]?.[1] || 1;
   const maxEmp = porEmpresa[0]?.[1] || 1;
@@ -333,6 +435,14 @@ export default function Dashboard({ onNavigate }) {
     { label: "Sin sede",      value: equipoStats.sinSede, color: "#94A3B8", icon: Building2 },
   ];
  
+  const esetStatCards = [
+    { label: "Equipos en resumen", value: resumenEset.total, color: "#345D9D", icon: Monitor },
+    { label: "Administrados por ESET", value: resumenEset.administrados, color: "#16A34A", icon: CircleCheckBig },
+    { label: "En CRM, no vistos por ESET", value: resumenEset.noEncontrados, color: "#D97706", icon: CircleAlert },
+    { label: "Sin colaborador asociado", value: resumenEset.sinColaborador, color: "#2563EB", icon: ShieldCheck },
+    { label: "Servidores", value: resumenEset.servidores, color: "#7C3AED", icon: Server },
+    { label: "Requieren atención", value: resumenEset.atencion, color: "#DC2626", icon: CircleAlert },
+  ];
   const porcentajeResueltos =
     stats.total > 0 ? Math.round((stats.resueltos / stats.total) * 100) : 0;
  
@@ -638,6 +748,31 @@ export default function Dashboard({ onNavigate }) {
 
           </div>
  
+          {/* ---- RESUMEN DE PROTECCIÓN ESET ---- */}
+          <section className="mb-6 rounded-2xl p-5 shadow-sm" style={{ background: "#ffffff", border: "1px solid #dbeafe", boxShadow: "0 4px 12px rgba(48, 93, 160, 0.08)" }}>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="rounded-xl p-3" style={{ background: "#eff6ff", color: "#345D9D" }}><ShieldCheck size={22} /></div>
+                <div>
+                  <h2 className="text-lg font-bold" style={{ color: "#345D9D" }}>Protección ESET</h2>
+                  <p className="text-sm text-slate-500">Resumen de equipos y servidores{filtroEmpresa ? " · " + filtroEmpresa : ""}</p>
+                  <p className="mt-1 text-xs text-slate-400">Última sincronización: {ultimaSyncEset ? new Date(ultimaSyncEset).toLocaleString("es-PE", { timeZone: "America/Lima" }) : "Sin sincronización"}</p>
+                </div>
+              </div>
+              <button type="button" onClick={() => onNavigate?.("eset")} className="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white transition hover:brightness-105" style={{ background: "#345D9D" }}>
+                Ver detalle ESET <ChevronRight size={16} />
+              </button>
+            </div>
+            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 2xl:grid-cols-6">
+              {esetStatCards.map((card) => (
+                <div key={card.label} className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+                  <div className="flex items-center gap-2 text-xs font-medium text-slate-500"><card.icon size={15} color={card.color} />{card.label}</div>
+                  <p className="mt-2 text-2xl font-bold" style={{ color: card.color }}>{loadingEset || errorEset ? "—" : card.value}</p>
+                </div>
+              ))}
+            </div>
+            {errorEset && <p className="mt-3 text-xs text-slate-500">No se pudo cargar el resumen ESET para esta sesión. Puedes abrir la vista ESET para revisar el acceso.</p>}
+          </section>
           {/* ---- ACCESOS RÁPIDOS ---- */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
  

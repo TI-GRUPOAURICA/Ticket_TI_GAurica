@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMsal } from "@azure/msal-react";
-import { CheckCircle2, CircleAlert, Clock3, Download, Laptop, RefreshCw, Search, ShieldCheck } from "lucide-react";
+import { CheckCircle2, CircleAlert, Clock3, Download, Laptop, RefreshCw, Search, Server, ShieldCheck } from "lucide-react";
 import { loginRequest } from "../Config/authConfig";
 import { supabase } from "../lib/supabase";
 
@@ -204,6 +204,8 @@ export default function ESET() {
   const encontrados = filasTabla.filter((fila) => fila.eset).length;
   const noEncontrados = filasTabla.length - encontrados;
   const sinColaborador = filasTabla.filter((fila) => fila.eset && !fila.colaboradores.length).length;
+  const servidores = filasTabla.filter((fila) => /SERVER/.test(normalizarHost(fila.sistema))).length;
+  const conAtencion = filasTabla.filter((fila) => ["DEVICE_FUNCTIONALITY_STATUS_ATTENTION_RECOMMENDED", "DEVICE_FUNCTIONALITY_STATUS_ATTENTION_REQUIRED"].includes(fila.eset?.functionality_status)).length;
 
   function exportarReporte() {
     const columnas = ["Hostname", "Empresa", "Colaborador", "Estado ESET", "Licencias", "Módulos", "Funcionamiento", "Última conexión"];
@@ -229,19 +231,19 @@ export default function ESET() {
   }
 
   return (
-    <section className="space-y-5">
-      <header className="flex flex-wrap items-start justify-between gap-4">
+    <section className="space-y-6">
+      <header className="flex flex-wrap items-center justify-between gap-5 rounded-2xl border border-slate-200 bg-gradient-to-r from-white via-white to-blue-50 p-6 shadow-sm">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900">Protección ESET</h1>
-          <p className="mt-1 text-sm text-slate-600">Vista unificada de PCs y laptops de ESET con sus colaboradores y empresas del CRM.</p>
+          <h1 className="text-3xl font-bold tracking-tight text-slate-900">Protección ESET</h1>
+          <p className="mt-1 text-sm text-slate-600">Detalle de protección, licencias y estado de tus equipos y servidores.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={exportarReporte} disabled={cargando || !filasTabla.length}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-50">
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">
             <Download size={16} /> Descargar reporte CSV
           </button>
           <button type="button" onClick={sincronizar} disabled={sincronizando || cargando}
-            className="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
             style={{ background: "#345D9D" }}>
             <RefreshCw size={16} className={sincronizando ? "animate-spin" : ""} />
             {sincronizando ? "Sincronizando…" : "Sincronizar ahora"}
@@ -249,14 +251,7 @@ export default function ESET() {
         </div>
       </header>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-4"><div className="flex items-center gap-2 text-sm text-slate-500"><Laptop size={17} /> Equipos en esta vista</div><p className="mt-2 text-2xl font-bold text-slate-900">{filasTabla.length}</p></div>
-        <div className="rounded-xl border border-green-200 bg-white p-4"><div className="flex items-center gap-2 text-sm text-slate-500"><CheckCircle2 size={17} className="text-green-600" /> Administrados por ESET</div><p className="mt-2 text-2xl font-bold text-green-700">{encontrados}</p></div>
-        <div className="rounded-xl border border-amber-200 bg-white p-4"><div className="flex items-center gap-2 text-sm text-slate-500"><CircleAlert size={17} className="text-amber-600" /> En CRM, no vistos por ESET</div><p className="mt-2 text-2xl font-bold text-amber-700">{noEncontrados}</p></div>
-        <div className="rounded-xl border border-blue-200 bg-white p-4"><div className="flex items-center gap-2 text-sm text-slate-500"><ShieldCheck size={17} className="text-blue-700" /> Sin colaborador asociado</div><p className="mt-2 text-2xl font-bold text-blue-800">{sinColaborador}</p></div>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2 text-sm text-slate-600"><Clock3 size={16} /> Última sincronización: {formatearFecha(ultimaSync)}</div>
           <label className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-600">
@@ -277,23 +272,25 @@ export default function ESET() {
       {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</div>}
       {aviso && <div role="status" className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">{aviso}</div>}
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[980px] text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr>
-              <th className="px-4 py-3">Hostname ESET / CRM</th><th className="px-4 py-3">Empresa</th><th className="px-4 py-3">Colaborador</th><th className="px-4 py-3">Estado ESET</th><th className="px-4 py-3">Licencias y módulos</th><th className="px-4 py-3">Funcionamiento</th><th className="px-4 py-3">Última conexión</th>
+          <table className="w-full min-w-[1180px] text-left text-sm">
+            <thead className="sticky top-0 z-10 bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr>
+              <th className="px-4 py-3">Hostname</th><th className="px-4 py-3">Tipo y sistema</th><th className="px-4 py-3">Empresa</th><th className="px-4 py-3">Colaborador</th><th className="px-4 py-3">Estado ESET</th><th className="px-4 py-3">Licencias y módulos</th><th className="px-4 py-3">Funcionamiento</th><th className="px-4 py-3">Última conexión</th>
             </tr></thead>
             <tbody className="divide-y divide-slate-100">
-              {cargando ? <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-500">Cargando datos de ESET y colaboradores…</td></tr> :
+              {cargando ? <tr><td colSpan={8} className="px-4 py-14 text-center text-slate-500">Cargando equipos y servidores…</td></tr> :
                 filasTabla.length ? filasTabla.map((fila) => {
                   const productos = productosConVencimiento(fila.eset);
                   const componentes = componentesInstalados(fila.eset);
-                  return <tr key={fila.id} className="text-slate-700">
-                    <td className="px-4 py-3 font-semibold text-slate-900">{fila.host}</td>
+                  const esServidor = /SERVER/.test(normalizarHost(fila.sistema));
+                  return <tr key={fila.id} className="text-slate-700 transition-colors hover:bg-blue-50/50">
+                    <td className="px-4 py-3"><div className="font-semibold text-slate-900">{fila.host}</div>{fila.eset?.display_name && fila.eset.display_name !== fila.host && <div className="mt-0.5 text-xs text-slate-400">{fila.eset.display_name}</div>}</td>
+                    <td className="px-4 py-3"><span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${esServidor ? "bg-violet-50 text-violet-700" : "bg-sky-50 text-sky-700"}`}>{esServidor ? <Server size={13} /> : <Laptop size={13} />}{esServidor ? "Servidor" : "Equipo"}</span><div className="mt-1.5 max-w-[240px] text-xs text-slate-500">{fila.sistema}</div></td>
                     <td className="px-4 py-3">{fila.empresa.length ? fila.empresa.join(", ") : <span className="text-slate-400">Sin empresa</span>}</td>
                     <td className="px-4 py-3">{fila.colaboradores.length ? fila.colaboradores.join(", ") : <span className="text-amber-700">Sin colaborador vinculado</span>}</td>
                     <td className="px-4 py-3">{fila.eset ?
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-green-50 px-2.5 py-1 text-xs font-semibold text-green-700"><CheckCircle2 size={14} /> Administrado por ESET</span> :
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700"><CheckCircle2 size={14} /> Administrado por ESET</span> :
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700"><CircleAlert size={14} /> No visto en ESET</span>}</td>
                     <td className="px-4 py-3">{fila.eset ? (productos.length || componentes.length ? <div className="space-y-1">
                       {productos.length > 0 && <div><span className="font-medium">Licencias:</span> {productos.map((producto) => producto.nombre + (producto.vencimiento ? " (vigente hasta " + producto.vencimiento + ")" : "")).join(", ")}</div>}
@@ -302,16 +299,13 @@ export default function ESET() {
                     <td className="px-4 py-3">{fila.eset ? estadoEset(fila.eset.functionality_status) : "—"}</td>
                     <td className="px-4 py-3">{fila.eset ? formatearFecha(fila.eset.last_sync_time) : "—"}</td>
                   </tr>;
-                }) : <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-500">No hay equipos que coincidan con esos filtros.</td></tr>}
+                }) : <tr><td colSpan={8} className="px-4 py-14 text-center text-slate-500">No hay equipos que coincidan con esos filtros.</td></tr>}
             </tbody>
           </table>
         </div>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600">
-        <span className="font-semibold text-slate-800">Total en la lista: {filasTabla.length} equipos</span>
-        <span>{encontrados} administrados por ESET · {noEncontrados} no vistos por ESET · {sinColaborador} sin colaborador asociado</span>
-      </div>
-      <p className="text-xs text-slate-500">Cada fila representa un equipo de escritorio, laptop o servidor visto por ESET o registrado en colaboradores. El hostname y la protección vienen de ESET cuando está administrado; la empresa y el colaborador se asocian desde la tabla colaboradores por hostname y código de equipo. Se excluyen celulares, tabletas y relojes.</p>
+      
+      <p className="text-xs text-slate-500">La vista reúne equipos y servidores reportados por ESET, vinculados con la empresa y el colaborador del inventario. Se excluyen celulares, tabletas y relojes.</p>
     </section>
   );
 }
