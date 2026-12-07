@@ -4,7 +4,6 @@ import { CheckCircle2, CircleAlert, Clock3, Laptop, RefreshCw, Search, ShieldChe
 import { loginRequest } from "../Config/authConfig";
 import { supabase } from "../lib/supabase";
 
-const EMPRESA = "METALAB";
 const normalizarHost = (valor) => String(valor || "").trim().toUpperCase()
   .replace(/\.[A-Z0-9.-]+$/, "").replace(/[^A-Z0-9]/g, "");
 const codigoEquipo = (valor) => {
@@ -82,7 +81,7 @@ export default function ESET() {
   const [inventario, setInventario] = useState([]);
   const [ultimaSync, setUltimaSync] = useState(null);
   const [busqueda, setBusqueda] = useState("");
-  const [vista, setVista] = useState("inventario");
+  const [empresaFiltro, setEmpresaFiltro] = useState("TODAS");
   const [cargando, setCargando] = useState(true);
   const [sincronizando, setSincronizando] = useState(false);
   const [error, setError] = useState("");
@@ -112,7 +111,7 @@ export default function ESET() {
     try {
       const [respuestaEset, respuestaInventario] = await Promise.all([
         llamarFuncion("list"),
-        supabase.from("colaboradores").select("empresa, host, colaborador, tipo").eq("empresa", EMPRESA),
+        supabase.from("colaboradores").select("empresa, host, colaborador, tipo").not("host", "is", null),
       ]);
       if (respuestaInventario.error) throw respuestaInventario.error;
       setDispositivos(combinarDispositivos(respuestaEset.devices || []));
@@ -142,59 +141,76 @@ export default function ESET() {
     }
   }
 
-  const indiceEset = useMemo(() => {
-    const indice = new Map();
-    for (const dispositivo of dispositivos) {
-      const host = normalizarHost(dispositivo.hostname);
-      const nombre = normalizarHost(dispositivo.display_name);
-      if (host) indice.set(host, dispositivo);
-      if (nombre && !indice.has(nombre)) indice.set(nombre, dispositivo);
-      for (const alias of dispositivo.host_aliases || []) {
-        const claveAlias = normalizarHost(alias);
-        if (claveAlias && !indice.has(claveAlias)) indice.set(claveAlias, dispositivo);
-      }
-      const codigo = codigoEquipo(dispositivo.hostname) || codigoEquipo(dispositivo.display_name);
-      if (codigo && !indice.has("CODIGO:" + codigo)) indice.set("CODIGO:" + codigo, dispositivo);
+  const filasUnificadas = useMemo(() => {
+    const indiceHost = new Map();
+    const indiceCodigo = new Map();
+    const idColaborador = (persona) => [persona.empresa, persona.host, persona.colaborador]
+      .map(normalizarHost).join(":");
+    const agregarIndice = (indice, clave, persona) => {
+      if (!clave) return;
+      const lista = indice.get(clave) || [];
+      if (!lista.some((existente) => idColaborador(existente) === idColaborador(persona))) lista.push(persona);
+      indice.set(clave, lista);
+    };
+    for (const persona of inventario.filter((p) => p.host)) {
+      agregarIndice(indiceHost, normalizarHost(persona.host), persona);
+      agregarIndice(indiceCodigo, codigoEquipo(persona.host), persona);
     }
-    return indice;
-  }, [dispositivos]);
+    const buscarPersonas = (aliases = []) => {
+      const exactas = [...new Map(aliases.flatMap((alias) => indiceHost.get(normalizarHost(alias)) || [])
+        .map((persona) => [idColaborador(persona), persona])).values()];
+      if (exactas.length) return exactas;
+      const codigos = [...new Set(aliases.map(codigoEquipo).filter(Boolean))];
+      return [...new Map(codigos.flatMap((codigo) => indiceCodigo.get(codigo) || [])
+        .map((persona) => [idColaborador(persona), persona])).values()];
+    };
+    const equipos = dispositivos.filter(esPcOLaptop);
+    const vinculados = new Set();
+    const filasEset = equipos.map((equipo) => {
+      const aliases = [equipo.hostname, equipo.display_name, ...(equipo.host_aliases || [])].filter(Boolean);
+      const personas = buscarPersonas(aliases);
+      personas.forEach((persona) => vinculados.add(idColaborador(persona)));
+      return {
+        id: "ESET:" + equipo.eset_uuid,
+        host: equipo.hostname || equipo.display_name || equipo.eset_uuid,
+        sistema: equipo.operating_system || "Sin dato",
+        empresa: [...new Set(personas.map((p) => p.empresa).filter(Boolean))],
+        colaboradores: [...new Set(personas.map((p) => p.colaborador).filter(Boolean))],
+        personas,
+        eset: equipo,
+      };
+    });
+    const filasCrm = inventario.filter((persona) => persona.host && codigoEquipo(persona.host) && !vinculados.has(idColaborador(persona)))
+      .map((persona) => ({
+        id: "CRM:" + idColaborador(persona),
+        host: persona.host,
+        sistema: "Sin dato",
+        empresa: persona.empresa ? [persona.empresa] : [],
+        colaboradores: persona.colaborador ? [persona.colaborador] : [],
+        personas: [persona],
+        eset: null,
+      }));
+    return [...filasEset, ...filasCrm];
+  }, [dispositivos, inventario]);
 
-  const hostsCrm = useMemo(() => new Set(inventario.map((e) => normalizarHost(e.host)).filter(Boolean)), [inventario]);
-  const filas = useMemo(() => inventario.filter((e) => e.host).map((equipo) => ({
-    ...equipo, eset: indiceEset.get(normalizarHost(equipo.host)) ||
-      (codigoEquipo(equipo.host) ? indiceEset.get("CODIGO:" + codigoEquipo(equipo.host)) : null) || null,
-  })).filter((equipo) => equipo.eset ? esPcOLaptop(equipo.eset) : Boolean(codigoEquipo(equipo.host))).filter((equipo) => {
-    const texto = (busqueda + " " + equipo.host + " " + equipo.colaborador).toLowerCase();
-    return !busqueda || texto.includes(busqueda.toLowerCase());
-  }).sort((a, b) => String(a.host).localeCompare(String(b.host), "es")), [inventario, indiceEset, busqueda]);
-
-  const encontrados = filas.filter((e) => e.eset).length;
-  const noEncontrados = filas.length - encontrados;
-  const equiposComputadora = useMemo(() => dispositivos.filter(esPcOLaptop), [dispositivos]);
-  const dispositivosFueraInventario = equiposComputadora.filter((d) => {
-    const host = normalizarHost(d.hostname);
-    const nombre = normalizarHost(d.display_name);
-    const codigo = codigoEquipo(d.hostname) || codigoEquipo(d.display_name);
-    return !hostsCrm.has(host) && !hostsCrm.has(nombre) &&
-      !(codigo && inventario.some((e) => codigoEquipo(e.host) === codigo));
-  }).map((dispositivo) => ({
-    ...dispositivo,
-    host: dispositivo.hostname || dispositivo.display_name || dispositivo.eset_uuid,
-    colaborador: "No registrado en el CRM",
-    eset: dispositivo,
-  })).filter((equipo) => {
-    const texto = (busqueda + " " + equipo.host + " " + equipo.operating_system).toLowerCase();
-    return !busqueda || texto.includes(busqueda.toLowerCase());
-  }).sort((a, b) => String(a.host).localeCompare(String(b.host), "es"));
-  const fueraInventario = dispositivosFueraInventario.length;
-  const filasTabla = vista === "fuera" ? dispositivosFueraInventario : filas;
+  const empresas = useMemo(() => [...new Set(inventario.map((p) => String(p.empresa || "").trim()).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, "es")), [inventario]);
+  const filasTabla = useMemo(() => filasUnificadas.filter((fila) => {
+    const coincideEmpresa = empresaFiltro === "TODAS" ||
+      (empresaFiltro === "SIN_EMPRESA" ? !fila.empresa.length : fila.empresa.includes(empresaFiltro));
+    const texto = [fila.host, fila.sistema, fila.empresa.join(" "), fila.colaboradores.join(" ")].join(" ").toLowerCase();
+    return coincideEmpresa && (!busqueda || texto.includes(busqueda.toLowerCase()));
+  }).sort((a, b) => String(a.host).localeCompare(String(b.host), "es")), [filasUnificadas, empresaFiltro, busqueda]);
+  const encontrados = filasTabla.filter((fila) => fila.eset).length;
+  const noEncontrados = filasTabla.length - encontrados;
+  const sinColaborador = filasTabla.filter((fila) => fila.eset && !fila.colaboradores.length).length;
 
   return (
     <section className="space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold text-slate-900">Protección ESET</h1>
-          <p className="mt-1 text-sm text-slate-600">Estado de los equipos de METALAB frente a ESET PROTECT.</p>
+          <p className="mt-1 text-sm text-slate-600">Vista unificada de PCs y laptops de ESET con sus colaboradores y empresas del CRM.</p>
         </div>
         <button type="button" onClick={sincronizar} disabled={sincronizando || cargando}
           className="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
@@ -205,65 +221,65 @@ export default function ESET() {
       </header>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-4"><div className="flex items-center gap-2 text-sm text-slate-500"><Laptop size={17} /> Equipos en inventario</div><p className="mt-2 text-2xl font-bold text-slate-900">{filas.length}</p></div>
-        <div className="rounded-xl border border-green-200 bg-white p-4"><div className="flex items-center gap-2 text-sm text-slate-500"><CheckCircle2 size={17} className="text-green-600" /> Encontrados en ESET</div><p className="mt-2 text-2xl font-bold text-green-700">{encontrados}</p></div>
-        <div className="rounded-xl border border-amber-200 bg-white p-4"><div className="flex items-center gap-2 text-sm text-slate-500"><CircleAlert size={17} className="text-amber-600" /> Sin coincidencia</div><p className="mt-2 text-2xl font-bold text-amber-700">{noEncontrados}</p></div>
-        <div className="rounded-xl border border-blue-200 bg-white p-4"><div className="flex items-center gap-2 text-sm text-slate-500"><ShieldCheck size={17} className="text-blue-700" /> PCs y laptops fuera del CRM</div><p className="mt-2 text-2xl font-bold text-blue-800">{fueraInventario}</p></div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4"><div className="flex items-center gap-2 text-sm text-slate-500"><Laptop size={17} /> PCs y laptops en esta vista</div><p className="mt-2 text-2xl font-bold text-slate-900">{filasTabla.length}</p></div>
+        <div className="rounded-xl border border-green-200 bg-white p-4"><div className="flex items-center gap-2 text-sm text-slate-500"><CheckCircle2 size={17} className="text-green-600" /> Administrados por ESET</div><p className="mt-2 text-2xl font-bold text-green-700">{encontrados}</p></div>
+        <div className="rounded-xl border border-amber-200 bg-white p-4"><div className="flex items-center gap-2 text-sm text-slate-500"><CircleAlert size={17} className="text-amber-600" /> En CRM, no vistos por ESET</div><p className="mt-2 text-2xl font-bold text-amber-700">{noEncontrados}</p></div>
+        <div className="rounded-xl border border-blue-200 bg-white p-4"><div className="flex items-center gap-2 text-sm text-slate-500"><ShieldCheck size={17} className="text-blue-700" /> Sin colaborador asociado</div><p className="mt-2 text-2xl font-bold text-blue-800">{sinColaborador}</p></div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
-        <div className="flex items-center gap-2 text-sm text-slate-600"><Clock3 size={16} /> Última sincronización: {formatearFecha(ultimaSync)}</div>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2 text-sm text-slate-600"><Clock3 size={16} /> Última sincronización: {formatearFecha(ultimaSync)}</div>
+          <label className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-600">
+            Empresa
+            <select value={empresaFiltro} onChange={(e) => setEmpresaFiltro(e.target.value)} className="bg-transparent outline-none">
+              <option value="TODAS">Todas las empresas</option>
+              {empresas.map((empresa) => <option key={empresa} value={empresa}>{empresa}</option>)}
+              <option value="SIN_EMPRESA">Sin empresa asociada</option>
+            </select>
+          </label>
+        </div>
         <label className="flex min-w-[16rem] items-center gap-2 rounded-lg border border-slate-200 px-3 py-2">
           <Search size={16} className="text-slate-400" />
-          <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar equipo o colaborador" className="w-full bg-transparent text-sm outline-none" />
+          <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar hostname o colaborador" className="w-full bg-transparent text-sm outline-none" />
         </label>
       </div>
 
       {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</div>}
       {aviso && <div role="status" className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">{aviso}</div>}
 
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Vista de equipos ESET">
-        <button type="button" role="tab" aria-selected={vista === "inventario"} onClick={() => setVista("inventario")}
-          className={`rounded-lg border px-4 py-2 text-sm font-semibold ${vista === "inventario" ? "border-blue-700 bg-blue-50 text-blue-800" : "border-slate-200 bg-white text-slate-600"}`}>
-          Inventario del CRM ({filas.length})
-        </button>
-        <button type="button" role="tab" aria-selected={vista === "fuera"} onClick={() => setVista("fuera")}
-          className={`rounded-lg border px-4 py-2 text-sm font-semibold ${vista === "fuera" ? "border-blue-700 bg-blue-50 text-blue-800" : "border-slate-200 bg-white text-slate-600"}`}>
-          Solo en ESET · PC/laptop ({fueraInventario})
-        </button>
-      </div>
-
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[950px] text-left text-sm">
+          <table className="w-full min-w-[1120px] text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr>
-              <th className="px-4 py-3">Equipo / hostname</th><th className="px-4 py-3">Colaborador</th><th className="px-4 py-3">Sistema operativo</th><th className="px-4 py-3">Estado ESET</th><th className="px-4 py-3">Productos y módulos reportados</th><th className="px-4 py-3">Funcionamiento</th><th className="px-4 py-3">Última conexión</th>
+              <th className="px-4 py-3">Hostname ESET / CRM</th><th className="px-4 py-3">Empresa</th><th className="px-4 py-3">Colaborador</th><th className="px-4 py-3">Sistema operativo</th><th className="px-4 py-3">Estado ESET</th><th className="px-4 py-3">Licencias y módulos</th><th className="px-4 py-3">Funcionamiento</th><th className="px-4 py-3">Última conexión</th>
             </tr></thead>
             <tbody className="divide-y divide-slate-100">
-              {cargando ? <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-500">Cargando datos de ESET…</td></tr> :
+              {cargando ? <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-500">Cargando datos de ESET y colaboradores…</td></tr> :
                 filasTabla.length ? filasTabla.map((fila) => {
                   const productos = productosConVencimiento(fila.eset);
                   const componentes = componentesInstalados(fila.eset);
-                  return <tr key={fila.empresa + ":" + fila.host} className="text-slate-700">
+                  return <tr key={fila.id} className="text-slate-700">
                     <td className="px-4 py-3 font-semibold text-slate-900">{fila.host}</td>
-                    <td className="px-4 py-3">{fila.colaborador || "Sin asignar"}</td>
-                    <td className="px-4 py-3">{fila.eset?.operating_system || "Sin dato"}</td>
+                    <td className="px-4 py-3">{fila.empresa.length ? fila.empresa.join(", ") : <span className="text-slate-400">Sin empresa</span>}</td>
+                    <td className="px-4 py-3">{fila.colaboradores.length ? fila.colaboradores.join(", ") : <span className="text-amber-700">Sin colaborador vinculado</span>}</td>
+                    <td className="px-4 py-3">{fila.sistema}</td>
                     <td className="px-4 py-3">{fila.eset ?
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-green-50 px-2.5 py-1 text-xs font-semibold text-green-700"><CheckCircle2 size={14} /> Administrado por ESET</span> :
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700"><CircleAlert size={14} /> No encontrado</span>}</td>
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700"><CircleAlert size={14} /> No visto en ESET</span>}</td>
                     <td className="px-4 py-3">{fila.eset ? (productos.length || componentes.length ? <div className="space-y-1">
                       {productos.length > 0 && <div><span className="font-medium">Licencias:</span> {productos.map((producto) => producto.nombre + (producto.vencimiento ? " (vigente hasta " + producto.vencimiento + ")" : "")).join(", ")}</div>}
                       {componentes.length > 0 && <div className="text-xs text-slate-500"><span className="font-medium">Módulos:</span> {componentes.join(", ")}</div>}
-                    </div> : "ESET lo administra; la API no reportó productos ni módulos") : "—"}</td>
+                    </div> : "Sin productos o módulos reportados") : "—"}</td>
                     <td className="px-4 py-3">{fila.eset ? estadoEset(fila.eset.functionality_status) : "—"}</td>
                     <td className="px-4 py-3">{fila.eset ? formatearFecha(fila.eset.last_sync_time) : "—"}</td>
                   </tr>;
-                }) : <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-500">{busqueda ? "No hay coincidencias con esa búsqueda." : (vista === "fuera" ? "No hay PCs o laptops fuera del inventario CRM." : "Aún no hay equipos con hostname en el inventario.")}</td></tr>}
+                }) : <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-500">No hay PCs o laptops que coincidan con esos filtros.</td></tr>}
             </tbody>
           </table>
         </div>
       </div>
-      <p className="text-xs text-slate-500">La vista “Solo en ESET” reúne PCs y laptops por hostname y código de equipo (por ejemplo, PC009 o LAP012), para reconocer aliases diferentes y consolidar sus productos/módulos sin repetirlos. Excluye celulares, tabletas, relojes y servidores. La lista de productos depende de los campos que ESET devuelva en su API.</p>
+      <p className="text-xs text-slate-500">Cada fila representa un PC o laptop visto por ESET o registrado en colaboradores. El hostname y la protección vienen de ESET cuando está administrado; la empresa y el colaborador se asocian desde la tabla colaboradores por hostname y código de equipo. Se excluyen celulares, tabletas, relojes y servidores.</p>
     </section>
   );
 }
