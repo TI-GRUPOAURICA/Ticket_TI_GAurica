@@ -819,126 +819,50 @@ export default function Dashboard({ onNavigate }) {
         {/* ================= BARRA LATERAL: NOTIFICACIONES ================= */}
         <div className="lg:col-span-1 space-y-4">
 
-          {/* ---- Licencias ---- */}
+          {/* ---- Estado de protección ESET ---- */}
           <div
             className="rounded-2xl p-4 shadow-sm"
             style={{
               boxShadow: "0 4px 12px rgba(48, 93, 160, 0.08)",
               background: "#ffffff",
-              border: licenciasVencidas.length > 0
-                ? "1px solid #fecaca"
-                : licenciasPorVencer.length > 0
-                  ? "1px solid #fde68a"
-                  : "1px solid #dbeafe",
+              border: resumenEset.atencion > 0 ? "1px solid #fecaca" : "1px solid #dbeafe",
             }}
           >
-            <div className="flex items-center gap-2 mb-3">
-              <Bell size={16} style={{ color: "#345D9D" }} />
-              <h3 className="font-bold text-sm" style={{ color: "#345D9D" }}>
-                Licencias Microsoft 365
-              </h3>
-            </div>
-
-            <div className="flex items-center gap-2 mb-3">
-              {licenciasVencidas.length > 0 && (
-                <span
-                  className="text-xs font-semibold px-2 py-1 rounded-full"
-                  style={{ background: "#fef2f2", color: "#dc2626", border: "1px solid #fecaca" }}
-                >
-                  {licenciasVencidas.length} expirada{licenciasVencidas.length !== 1 ? "s" : ""}
-                </span>
-              )}
-              {licenciasPorVencer.length > 0 && (
-                <span
-                  className="text-xs font-semibold px-2 py-1 rounded-full"
-                  style={{ background: "#fffbeb", color: "#b45309", border: "1px solid #fde68a" }}
-                >
-                  {licenciasPorVencer.length} por vencer
-                </span>
-              )}
-              {licenciasActivas.length > 0 && (
-                <span
-                  className="text-xs font-semibold px-2 py-1 rounded-full"
-                  style={{ background: "#ecfdf5", color: "#047857", border: "1px solid #a7f3d0" }}
-                >
-                  {licenciasActivas.length} activas
-                </span>
-              )}
-            </div>
-
-            {loadingLicencias ? (
-              <p className="text-xs text-slate-500">Cargando...</p>
-            ) : errorLicenciasMicrosoft ? (
-              <p className="text-xs text-red-600">{errorLicenciasMicrosoft} Abre Microsoft 365 para revisar la conexión.</p>
-            ) : notificacionesLicencias.length === 0 ? (
-              <div className="flex items-center gap-2 py-1">
-                <CircleCheckBig size={16} color="#22C55E" />
-                <p className="text-xs" style={{ color: "#64748b" }}>
-                  Todo al día. {licenciasActivas.length} licencias activas.
-                </p>
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div className="flex items-center gap-2">
+                <ShieldCheck size={16} style={{ color: "#345D9D" }} />
+                <h3 className="font-bold text-sm" style={{ color: "#345D9D" }}>
+                  Estado de protección ESET
+                </h3>
               </div>
-            ) : (
-              <div className="space-y-2">
-                {notificacionesLicencias.slice(0, mostrarTodasLicencias ? notificacionesLicencias.length : 6).map((n, i) => (
-                  <div
-                    key={`${n.cuenta}-${n.tipo_licencia}-${i}`}
-                    className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl"
-                    style={{
-                      background: n.estado === "expirada" ? "#fef2f2" : "#fffbeb",
-                      border: n.estado === "expirada" ? "1px solid #fecaca" : "1px solid #fde68a",
-                    }}
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <KeyRound
-                        size={13}
-                        style={{ color: n.estado === "expirada" ? "#dc2626" : "#b45309" }}
-                      />
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold truncate" style={{ color: "#1e293b" }}>
-                          {n.cuenta}
-                        </p>
-                        <p className="text-[11px] truncate" style={{ color: "#94a3b8" }}>
-                          {n.tipo_licencia} · {n.empresa}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="text-right">
-                      <p
-                        className="text-[11px] font-bold whitespace-nowrap"
-                        style={{ color: n.estado === "expirada" ? "#dc2626" : "#b45309" }}
-                      >
-                        {n.estado === "expirada" ? "Expirada" : "Por vencer"}
-                      </p>
-                      <p
-                        className="text-[10px] font-semibold whitespace-nowrap"
-                        style={{ color: n.estado === "expirada" ? "#dc2626" : "#b45309" }}
-                      >
-                        {n.estado === "expirada"
-                          ? `-${Math.abs(n.diasRestantes)}d`
-                          : n.diasRestantes === 0
-                            ? "Hoy"
-                            : `${n.diasRestantes}d`}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {notificacionesLicencias.length > 6 && (
-              <button
-                onClick={() => setMostrarTodasLicencias((mostrar) => !mostrar)}
-                aria-expanded={mostrarTodasLicencias}
-                className="mt-2 text-xs font-semibold flex items-center gap-1"
-                style={{ color: "#345D9D" }}
-              >
-                {mostrarTodasLicencias ? "Ver menos" : `Ver ${notificacionesLicencias.length - 6} más`}
-                <ChevronRight size={13} style={{ transform: mostrarTodasLicencias ? "rotate(-90deg)" : undefined }} />
+              <button type="button" onClick={() => onNavigate?.("eset")} className="text-xs font-semibold" style={{ color: "#345D9D" }}>
+                Ver detalle <ChevronRight size={13} className="inline" />
               </button>
+            </div>
+
+            {loadingEset ? (
+              <p className="text-xs text-slate-500">Cargando estado de ESET...</p>
+            ) : errorEset ? (
+              <p className="text-xs text-red-600">No se pudo cargar el estado de ESET. Abre el detalle para revisar el acceso.</p>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center gap-2 mb-3">
+                  <span className="text-xs font-semibold px-2 py-1 rounded-full" style={{ background: "#ecfdf5", color: "#047857", border: "1px solid #a7f3d0" }}>
+                    {resumenEset.administrados} administrados
+                  </span>
+                  <span className="text-xs font-semibold px-2 py-1 rounded-full" style={{ background: resumenEset.atencion ? "#fef2f2" : "#f8fafc", color: resumenEset.atencion ? "#dc2626" : "#64748b", border: `1px solid ${resumenEset.atencion ? "#fecaca" : "#e2e8f0"}` }}>
+                    {resumenEset.atencion} requieren atención
+                  </span>
+                  <span className="text-xs font-semibold px-2 py-1 rounded-full" style={{ background: "#fffbeb", color: "#b45309", border: "1px solid #fde68a" }}>
+                    {resumenEset.noEncontrados} no vistos por ESET
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Última sincronización: {ultimaSyncEset ? new Date(ultimaSyncEset).toLocaleString("es-PE", { timeZone: "America/Lima" }) : "Sin sincronización"}
+                </p>
+              </>
             )}
           </div>
-
           {/* ---- Equipos sin sincronizar ---- */}
           <div
             className="rounded-2xl p-4 shadow-sm"
