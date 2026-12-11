@@ -748,31 +748,6 @@ export default function Dashboard({ onNavigate }) {
 
           </div>
  
-          {/* ---- RESUMEN DE PROTECCIÓN ESET ---- */}
-          <section className="mb-6 rounded-2xl p-5 shadow-sm" style={{ background: "#ffffff", border: "1px solid #dbeafe", boxShadow: "0 4px 12px rgba(48, 93, 160, 0.08)" }}>
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="rounded-xl p-3" style={{ background: "#eff6ff", color: "#345D9D" }}><ShieldCheck size={22} /></div>
-                <div>
-                  <h2 className="text-lg font-bold" style={{ color: "#345D9D" }}>Protección ESET</h2>
-                  <p className="text-sm text-slate-500">Resumen de equipos y servidores{filtroEmpresa ? " · " + filtroEmpresa : ""}</p>
-                  <p className="mt-1 text-xs text-slate-400">Última sincronización: {ultimaSyncEset ? new Date(ultimaSyncEset).toLocaleString("es-PE", { timeZone: "America/Lima" }) : "Sin sincronización"}</p>
-                </div>
-              </div>
-              <button type="button" onClick={() => onNavigate?.("eset")} className="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white transition hover:brightness-105" style={{ background: "#345D9D" }}>
-                Ver detalle ESET <ChevronRight size={16} />
-              </button>
-            </div>
-            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 2xl:grid-cols-6">
-              {esetStatCards.map((card) => (
-                <div key={card.label} className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
-                  <div className="flex items-center gap-2 text-xs font-medium text-slate-500"><card.icon size={15} color={card.color} />{card.label}</div>
-                  <p className="mt-2 text-2xl font-bold" style={{ color: card.color }}>{loadingEset || errorEset ? "—" : card.value}</p>
-                </div>
-              ))}
-            </div>
-            {errorEset && <p className="mt-3 text-xs text-slate-500">No se pudo cargar el resumen ESET para esta sesión. Puedes abrir la vista ESET para revisar el acceso.</p>}
-          </section>
           {/* ---- ACCESOS RÁPIDOS ---- */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
  
@@ -819,50 +794,31 @@ export default function Dashboard({ onNavigate }) {
         {/* ================= BARRA LATERAL: NOTIFICACIONES ================= */}
         <div className="lg:col-span-1 space-y-4">
 
-          {/* ---- Estado de protección ESET ---- */}
-          <div
-            className="rounded-2xl p-4 shadow-sm"
-            style={{
-              boxShadow: "0 4px 12px rgba(48, 93, 160, 0.08)",
-              background: "#ffffff",
-              border: resumenEset.atencion > 0 ? "1px solid #fecaca" : "1px solid #dbeafe",
-            }}
-          >
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <div className="flex items-center gap-2">
-                <ShieldCheck size={16} style={{ color: "#345D9D" }} />
-                <h3 className="font-bold text-sm" style={{ color: "#345D9D" }}>
-                  Estado de protección ESET
-                </h3>
+          {/* ---- Resumen de protección ESET ---- */}
+          <section className="rounded-2xl p-4 shadow-sm" style={{ background: "#ffffff", border: resumenEset.atencion > 0 ? "1px solid #fecaca" : "1px solid #dbeafe", boxShadow: "0 4px 12px rgba(48, 93, 160, 0.08)" }}>
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start gap-2 min-w-0">
+                <div className="rounded-lg p-2 shrink-0" style={{ background: "#eff6ff", color: "#345D9D" }}><ShieldCheck size={17} /></div>
+                <div className="min-w-0">
+                  <h2 className="text-sm font-bold" style={{ color: "#345D9D" }}>Protección ESET</h2>
+                  <p className="text-xs text-slate-500">Resumen de equipos y servidores{filtroEmpresa ? " · " + filtroEmpresa : ""}</p>
+                  <p className="mt-1 text-[10px] text-slate-400">Última sincronización: {ultimaSyncEset ? new Date(ultimaSyncEset).toLocaleString("es-PE", { timeZone: "America/Lima" }) : "Sin sincronización"}</p>
+                </div>
               </div>
-              <button type="button" onClick={() => onNavigate?.("eset")} className="text-xs font-semibold" style={{ color: "#345D9D" }}>
+              <button type="button" onClick={() => onNavigate?.("eset")} className="shrink-0 rounded-lg px-2.5 py-2 text-[11px] font-semibold text-white" style={{ background: "#345D9D" }}>
                 Ver detalle <ChevronRight size={13} className="inline" />
               </button>
             </div>
-
-            {loadingEset ? (
-              <p className="text-xs text-slate-500">Cargando estado de ESET...</p>
-            ) : errorEset ? (
-              <p className="text-xs text-red-600">No se pudo cargar el estado de ESET. Abre el detalle para revisar el acceso.</p>
-            ) : (
-              <>
-                <div className="flex flex-wrap items-center gap-2 mb-3">
-                  <span className="text-xs font-semibold px-2 py-1 rounded-full" style={{ background: "#ecfdf5", color: "#047857", border: "1px solid #a7f3d0" }}>
-                    {resumenEset.administrados} administrados
-                  </span>
-                  <span className="text-xs font-semibold px-2 py-1 rounded-full" style={{ background: resumenEset.atencion ? "#fef2f2" : "#f8fafc", color: resumenEset.atencion ? "#dc2626" : "#64748b", border: `1px solid ${resumenEset.atencion ? "#fecaca" : "#e2e8f0"}` }}>
-                    {resumenEset.atencion} requieren atención
-                  </span>
-                  <span className="text-xs font-semibold px-2 py-1 rounded-full" style={{ background: "#fffbeb", color: "#b45309", border: "1px solid #fde68a" }}>
-                    {resumenEset.noEncontrados} no vistos por ESET
-                  </span>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              {esetStatCards.map((card) => (
+                <div key={card.label} className="rounded-lg border border-slate-100 bg-slate-50/70 p-2.5">
+                  <div className="flex items-center gap-1.5 text-[10px] leading-tight font-medium text-slate-500"><card.icon size={13} color={card.color} className="shrink-0" />{card.label}</div>
+                  <p className="mt-1 text-xl font-bold" style={{ color: card.color }}>{loadingEset || errorEset ? "—" : card.value}</p>
                 </div>
-                <p className="text-[11px] text-slate-400">
-                  Última sincronización: {ultimaSyncEset ? new Date(ultimaSyncEset).toLocaleString("es-PE", { timeZone: "America/Lima" }) : "Sin sincronización"}
-                </p>
-              </>
-            )}
-          </div>
+              ))}
+            </div>
+            {errorEset && <p className="mt-2 text-[11px] text-red-600">No se pudo cargar el resumen ESET. Abre la vista ESET para revisar el acceso.</p>}
+          </section>
           {/* ---- Equipos sin sincronizar ---- */}
           <div
             className="rounded-2xl p-4 shadow-sm"
