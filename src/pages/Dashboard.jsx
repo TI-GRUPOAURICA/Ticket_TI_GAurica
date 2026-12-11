@@ -402,12 +402,13 @@ export default function Dashboard({ onNavigate }) {
       const id = [persona.empresa, persona.host, persona.colaborador].map(normalizarHostEset).join(":");
       return !vinculados.has(id);
     });
+    const servidores = filasEset.filter((fila) => /SERVER/.test(normalizarHostEset(fila.dispositivo.operating_system))).length;
     return {
       total: filasEset.length + filasCrm.length,
-      administrados: filasEset.length,
+      administrados: filasEset.length - servidores,
       noEncontrados: filasCrm.length,
       sinColaborador: filasEset.filter((fila) => !fila.personas.some((persona) => persona.colaborador)).length,
-      servidores: filasEset.filter((fila) => /SERVER/.test(normalizarHostEset(fila.dispositivo.operating_system))).length,
+      servidores,
       atencion: filasEset.filter((fila) => [
         "DEVICE_FUNCTIONALITY_STATUS_ATTENTION_RECOMMENDED",
         "DEVICE_FUNCTIONALITY_STATUS_ATTENTION_REQUIRED",
@@ -436,11 +437,11 @@ export default function Dashboard({ onNavigate }) {
   ];
  
   const esetStatCards = [
-    { label: "Equipos en resumen", value: resumenEset.total, color: "#345D9D", icon: Monitor },
-    { label: "Administrados por ESET", value: resumenEset.administrados, color: "#16A34A", icon: CircleCheckBig },
+    { label: "Total considerados", value: resumenEset.total, color: "#345D9D", icon: Monitor },
+    { label: "PC y laptops protegidas", value: resumenEset.administrados, color: "#16A34A", icon: CircleCheckBig },
     { label: "En CRM, no vistos por ESET", value: resumenEset.noEncontrados, color: "#D97706", icon: CircleAlert },
     { label: "Sin colaborador asociado", value: resumenEset.sinColaborador, color: "#2563EB", icon: ShieldCheck },
-    { label: "Servidores", value: resumenEset.servidores, color: "#7C3AED", icon: Server },
+    { label: "Servidores protegidos", value: resumenEset.servidores, color: "#7C3AED", icon: Server },
     { label: "Requieren atención", value: resumenEset.atencion, color: "#DC2626", icon: CircleAlert },
   ];
   const porcentajeResueltos =
